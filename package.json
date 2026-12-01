@@ -12,7 +12,8 @@
     "example": "node scripts/make-example.mjs",
     "models": "blender -b --factory-startup --python assets/blender/hardware.py",
     "xcheck": "node scripts/xcheck.mjs",
-    "eval": "node scripts/eval.mjs"
+    "eval": "node scripts/eval.mjs",
+    "test:guide-storage": "node --test tests/guide-storage.test.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.60.0",
