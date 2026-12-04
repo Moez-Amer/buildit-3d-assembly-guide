@@ -152,6 +152,9 @@ HTTPS is required for getUserMedia (live camera) on phones.
   `/api/ask`, `/api/guides`, `/api/guides/:id`, serves `dist/` in production
 - `server/prompt.js`: **the instructions Claude gets with the manual photos (main lever for accuracy)**
 - `scripts/make-example.mjs`: generates the example bookcase JSON
+- `assets/brand/` (4 Dec 2026): the logo for use outside the app (SVG with the lettering as shapes, PNGs, YouTube picture,
+  banner and watermark, link preview), with usage rules in its README. `node assets/brand/make.mjs` makes them again from
+  the website's own logo (needs Python fontTools).
 
 ## Accounts and website (8 Nov 2026)
 - Landing page (`#/`, live 3D hero from the example, `web/src/landing.js`), sign-in (`#/signin`, `#/signin/<token>`), My guides (`#/app`),
