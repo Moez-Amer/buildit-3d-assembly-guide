@@ -11,26 +11,26 @@ import { ANALYZE_PROMPT, ASK_PROMPT, REPAIR_PROMPT, COMPARE_INTRO, COMPARE_PROMP
 import { renderGuide } from './render.js';
 import { scanModel, askModel } from './ai.js';
 import { authRoutes, currentUser, requireUser, sameSiteOnly, canScan, isAdmin, limiter, checkConfig, DEV } from './auth.js';
-import { db, addGuide, guideRow, guidesOf, knownGuideIds, deleteUser, libraryRows, setLibrary } from './db.js';
+import { db, deleteUser } from './db.js';
 import { normalizeGuide, isBoard, inBox } from '../web/src/guide.js';
 import { countIssues, issueLine } from '../web/src/check.js';
 import { autoFix } from '../web/src/autofix.js';
 import { applyEdits, isEditList } from '../web/src/edits.js';
-import { getSupabase, supabaseConfigured } from './supabase.js';
-import { syncGuide, mirror } from './guide-sync.js';
-import { deleteProcessedGuide } from './guide-store.js';
+import { supabaseConfigured } from './supabase.js';
+import { mirror } from './guide-sync.js';
+import { checkGuideStorage, getGuideRecord, saveProcessedGuide, listGuideRows, deleteProcessedGuide } from './guide-store.js';
+import { canViewGuide, ownsGuide as owns, teamLook as team, guideForResponse, asyncRoute, withAccountLock } from './guide-access.js';
 import { saveRatingCloud, deleteRatingsCloud } from './rating-store.js';
 import { ratingOf, saveRating, deleteRatingsOfGuide, ratingSummary, ratingComments, noteAdminView } from './db.js';
 import { MAX_PAGES, tierFor, outputRoom } from './pricing.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const DATA = path.join(here, 'data', 'guides');
+const RECOVERY = path.join(here, 'data', 'recovery');
 const RAW = path.join(here, 'data', 'raw');
 const PAGES = path.join(here, 'data', 'pages'); // the manual each guide was made from, to show next to its steps
 // the library ("Available manuals") is in the repo, so every copy has it: library/manuals.json, guides/, covers/
-const LIB = path.join(here, '..', 'library'), LIB_GUIDES = path.join(LIB, 'guides'), COVERS = path.join(LIB, 'covers');
-// a guide's file: server/data when this computer made it, else the library copy
-const guideFile = id => { const own = path.join(DATA, `${id}.json`), lib = path.join(LIB_GUIDES, `${id}.json`); return existsSync(own) || !existsSync(lib) ? own : lib; };
+const LIB = path.join(here, '..', 'library'), COVERS = path.join(LIB, 'covers');
 const PORT = Number(process.env.PORT || 8787);
 const REPAIR = process.env.CHECK_REPAIR !== '0'; // second pass that fixes problems the automatic check finds
 // third pass: the model compares pictures of the 3D model with the manual. Off unless RENDER_COMPARE=1: on 14 scans it
@@ -39,18 +39,8 @@ const COMPARE = process.env.RENDER_COMPARE === '1';
 // every scan stays within the AI budget of its price tier (server/pricing.js); SCAN_BUDGET=0 lifts it (tests, evaluations)
 const BUDGETS = process.env.SCAN_BUDGET !== '0';
 checkConfig();
-// the library list in the repo decides what is listed: rows for guides this database has not seen, and the names
-await (async function seedLibrary() {
-  let list = [];
-  try { list = JSON.parse(await readFile(path.join(LIB, 'manuals.json'), 'utf8')); } catch { return; }
-  for (const m of list) {
-    try {
-      if (!guideRow(m.id)) addGuide({ ...JSON.parse(await readFile(guideFile(m.id), 'utf8')), public: true }, null);
-      setLibrary(m.id, true, { title: m.title, article: m.article ?? null });
-    } catch (e) { console.log(`library: ${m.id} left out (${e.message})`); }
-  }
-})();
-await mkdir(DATA, { recursive: true });
+// Legacy guide files/rows are imported explicitly once, never replayed at server startup.
+await mkdir(path.join(here, 'data'), { recursive: true });
 
 // keep a copy of the server's messages in server/data/server.log (scan progress, costs, errors)
 const logFile = path.join(here, 'data', 'server.log');
@@ -58,23 +48,9 @@ for (const level of ['log', 'warn', 'error']) {
   const print = console[level].bind(console);
   console[level] = (...args) => { print(...args); appendFile(logFile, `${new Date().toISOString()} ${args.join(' ')}\n`).catch(() => {}); };
 }
-// Validate client settings at startup. The connection test verifies table access.
-if (supabaseConfigured()) {
-  getSupabase();
-  console.log('Supabase guide storage enabled');
-} else {
-  console.log(
-      'Supabase guide storage off: set SUPABASE_URL and SUPABASE_SECRET_KEY to enable it'
-  );
-}
-// guides made before accounts existed belong to nobody: only admins see them
-{
-  const known = knownGuideIds();
-  for (const f of (await readdir(DATA)).filter(f => f.endsWith('.json'))) {
-    if (known.has(f.slice(0, -5))) continue;
-    try { const g = JSON.parse(await readFile(path.join(DATA, f), 'utf8')); addGuide({ ...g, id: f.slice(0, -5) }, null); } catch { /* broken file */ }
-  }
-}
+if (!supabaseConfigured()) throw new Error('Set SUPABASE_URL and SUPABASE_SECRET_KEY: guides require Supabase.');
+await checkGuideStorage();
+console.log('Supabase is the authoritative guide store');
 
 const app = express();
 app.disable('x-powered-by');
@@ -109,25 +85,26 @@ app.get('/api/health', (_req, res) => res.json({ ok: true, ai: !!ai, ...(DEV ? {
 // The team may open anyone's guide and manual to find and fix mistakes in the app: read only (never delete, never rate),
 // said on the scan card and in the privacy policy, and every look at someone else's private guide is recorded
 // (admin_views: who, which guide, guide or manual, the day; node scripts/admin-views.mjs). People can object by email.
-const teamLook = (user, row) => !!(row && isAdmin(user) && row.owner && row.owner !== user.id && row.public !== 1);
-const canView = (user, row) => !!row && (row.public === 1 || (user && (row.owner === user.id || isAdmin(user))));
-const viewable = (req, res, next) => {
-  if (!/^[\w-]+$/.test(req.params.id)) return res.status(400).end();
-  const row = guideRow(req.params.id);
+const teamLook = (user, row) => team(user, row, isAdmin(user));
+const canView = (user, row) => canViewGuide(user, row, isAdmin(user));
+const viewable = asyncRoute(async (req, res, next) => {
+  if (!/^[\w-]{1,64}$/.test(req.params.id)) return res.status(400).end();
+  const row = await getGuideRecord(req.params.id);
   if (!canView(req.user, row)) return res.status(404).json({ error: 'Guide not found' });
   if (teamLook(req.user, row)) noteAdminView(req.user.email, row.id, 'guide');
+  req.guideRow = row;
   next();
-};
+});
 // the original manual (and what someone photographed at home): the owner and the team. A library guide is open to
 // everyone; the manual it was made from is not.
-const ownsGuide = (user, row) => !!(user && row && (row.owner === user.id || isAdmin(user)));
-const manualViewable = (req, res, next) => {
-  if (!/^[\w-]+$/.test(req.params.id)) return res.status(400).end();
-  const row = guideRow(req.params.id);
+const ownsGuide = (user, row) => owns(user, row, isAdmin(user));
+const manualViewable = asyncRoute(async (req, res, next) => {
+  if (!/^[\w-]{1,64}$/.test(req.params.id)) return res.status(400).end();
+  const row = await getGuideRecord(req.params.id);
   if (!ownsGuide(req.user, row)) return res.status(404).end();
   if (teamLook(req.user, row)) noteAdminView(req.user.email, row.id, 'manual');
   next();
-};
+});
 const scanning = new Set(); // one scan at a time per account
 // the ask box costs money per question: per account, per address, and for the whole site per day (ASK_DAILY_LIMIT)
 const asks = limiter(40, 60 * 60e3), askIps = limiter(60, 60 * 60e3), askDay = limiter(Number(process.env.ASK_DAILY_LIMIT) || 500, 864e5);
@@ -156,7 +133,7 @@ app.post('/api/analyze', requireUser, (req, res, next) => {
   if (scanning.has(req.user.id)) return res.status(409).json({ error: 'A scan is already running for your account. Wait for it to finish.' });
   scanning.add(req.user.id); res.on('close', () => scanning.delete(req.user.id));
   next();
-}, takePages, async (req, res) => {
+}, takePages, asyncRoute(async (req, res) => {
   const user = req.user;
   const files = req.files || [];
   console.log(`analyze: ${files.length} file(s), ${(files.reduce((n, f) => n + f.size, 0) / 1e6).toFixed(1)} MB → ${MODEL}`);
@@ -214,13 +191,14 @@ app.post('/api/analyze', requireUser, (req, res, next) => {
   const keepRaw = (pass, text) => mkdir(RAW, { recursive: true }).then(() => writeFile(path.join(RAW, `${scanId}-${pass}.txt`), text)).catch(() => {});
   // room: the most output tokens this call may write within the scan's budget (Infinity = no budget)
   const ask = (pass, messages, onText, room = Infinity) => ai.ask(messages, { onText, maxTokens: Number.isFinite(room) ? room : undefined, signal: stop.signal, onThink: () => {
-    // the model reasons before it writes: show that it is alive (at most every 5 s)
-    if (Date.now() - thinking > 5000) { if (!thinking) console.log(`${pass}: model is thinking`); thinking = Date.now(); if (pass === 'read') send({ type: 'progress', steps: 0, phase: 'thinking' }); }
-  }, onUsage: u => {
-    calls.push({ pass, ...u });
-    console.log(`${pass}: ${u.input} in, ${u.cached} cached, ${u.cacheWrite} cache write, ${u.output} out → ${u.usd == null ? 'no price' : '$' + u.usd.toFixed(4)} (${u.source})`);
-  } }).then(async text => { await keepRaw(pass, text); return text; });
+      // the model reasons before it writes: show that it is alive (at most every 5 s)
+      if (Date.now() - thinking > 5000) { if (!thinking) console.log(`${pass}: model is thinking`); thinking = Date.now(); if (pass === 'read') send({ type: 'progress', steps: 0, phase: 'thinking' }); }
+    }, onUsage: u => {
+      calls.push({ pass, ...u });
+      console.log(`${pass}: ${u.input} in, ${u.cached} cached, ${u.cacheWrite} cache write, ${u.output} out → ${u.usd == null ? 'no price' : '$' + u.usd.toFixed(4)} (${u.source})`);
+    } }).then(async text => { await keepRaw(pass, text); return text; });
   let saved = false;
+  let saveAttempted = false;
   try {
     let text = '', lastSent = 0;
     const readAt = Date.now(); // the pages go into the cache now; it keeps them for 5 minutes after each use
@@ -241,7 +219,7 @@ app.post('/api/analyze', requireUser, (req, res, next) => {
     const before = countIssues(checks);
     // Share AI-extracted tools after the first complete, validated response.
     if (guide.tools.length > 0) {
-    send({ type: 'tools', tools: guide.tools });
+      send({ type: 'tools', tools: guide.tools });
     }
     console.log(`analyze: ${guide.steps.length} steps, check: ${before.error} errors, ${before.warn} warnings`);
     // a repair or compare reply: a list of edits (asked for), or a whole guide (accepted too)
@@ -266,7 +244,7 @@ app.post('/api/analyze', requireUser, (req, res, next) => {
 
     // pass 2: ask the model to fix what is left; keep the fix only if it is better and keeps the steps
     const repairAsk = REPAIR && before.error + before.warn > 0
-      ? [...first, { role: 'assistant', content: JSON.stringify(guide) }, { role: 'user', content: REPAIR_PROMPT(issueList(checks)) }] : null;
+        ? [...first, { role: 'assistant', content: JSON.stringify(guide) }, { role: 'user', content: REPAIR_PROMPT(issueList(checks)) }] : null;
     const repairRoom = repairAsk ? outputRoom(budget, spent(), laterInputUsd(repairAsk[1].content.length + String(repairAsk[2].content).length), ai.price) : 0;
     if (repairAsk && repairRoom < 2000) overBudget('repair');
     else if (repairAsk) {
@@ -293,14 +271,14 @@ app.post('/api/analyze', requireUser, (req, res, next) => {
         const views = await renderGuide(guide, renderBase());
         if (aborted) return;
         const label = v => v.step === 0 ? '3D model: all parts laid out on the floor (parts check).'
-          : `3D model at the end of step ${v.step} ("${guide.steps[v.step - 1].title}"${guide.steps[v.step - 1].page != null ? `, manual page ${guide.steps[v.step - 1].page}` : ''}).`;
+            : `3D model at the end of step ${v.step} ("${guide.steps[v.step - 1].title}"${guide.steps[v.step - 1].page != null ? `, manual page ${guide.steps[v.step - 1].page}` : ''}).`;
         const guideJson = JSON.stringify(guide);
         const cmpRoom = outputRoom(budget, spent(), laterInputUsd(guideJson.length + COMPARE_INTRO.length + COMPARE_PROMPT.length + views.length * 4800), ai.price);
         if (cmpRoom < 2000) { overBudget('compare'); throw Object.assign(new Error('over budget'), { quiet: true }); }
         const cmpRaw = await ask('compare', [...first, { role: 'assistant', content: guideJson }, { role: 'user', content: [
-          { type: 'text', text: COMPARE_INTRO },
-          ...views.flatMap(v => [{ type: 'text', text: label(v) }, { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: v.data } }]),
-          { type: 'text', text: COMPARE_PROMPT }] }], undefined, cmpRoom);
+            { type: 'text', text: COMPARE_INTRO },
+            ...views.flatMap(v => [{ type: 'text', text: label(v) }, { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: v.data } }]),
+            { type: 'text', text: COMPARE_PROMPT }] }], undefined, cmpRoom);
         if (aborted) return;
         compared = { views: views.length, changed: false };
         const cmp = /^\s*NO_CHANGES\s*$/.test(cmpRaw) ? null : readReply(cmpRaw);
@@ -324,6 +302,7 @@ app.post('/api/analyze', requireUser, (req, res, next) => {
       cost: { usd: total, calls },
       // the price tier this scan falls in and its AI budget (server/pricing.js), for when paid scans open
       billing: { pages, counted_as: weighted, tokens, tier_pages: tier.pages, price_eur: tier.eur, budget_usd: Number.isFinite(budget) ? budget : null } };
+    delete stored.public; // publication is set by the backend, never the model
     // keep the manual: the PDF itself, or the page pictures when they were made from a PDF (photos are not in page order)
     try {
       const dir = path.join(PAGES, guide.id), pdf = files.find(isPdf);
@@ -334,28 +313,37 @@ app.post('/api/analyze', requireUser, (req, res, next) => {
         stored.manual = { images: files.length };
       }
     } catch (e) { console.warn('manual pages not saved:', e.message); }
-    await writeFile(path.join(DATA, `${guide.id}.json`), JSON.stringify(stored, null, 1));
-    // registered last: if the account was deleted while the scan ran, this fails on the missing owner and the
-    // files above are removed again (finally, below)
-    try { addGuide(stored, user.id); } catch { throw Object.assign(new Error('Your account was deleted, so the guide was not kept.'), { code: 'gone' }); }
-    saved = true;
-    const shown = isAdmin(user) ? stored : (({ cost, model, check, billing, ...rest }) => rest)(stored);
-    send({ type: 'done', guide: shown });
-    // the copy in Supabase after the person has their guide: a slow or failed cloud write never holds them up
-    mirror(`saved guide ${stored.id}`, () => syncGuide(stored));
+    await withAccountLock(user.id, async () => {
+      if (!db.prepare('SELECT 1 FROM users WHERE id = ?').get(user.id)) {
+        throw Object.assign(new Error('Your account was deleted, so the guide was not kept.'), { code: 'gone' });
+      }
+      // A recovery envelope is never used for normal reads, listing or access checks.
+      try {
+        await mkdir(RECOVERY, { recursive: true });
+        await writeFile(path.join(RECOVERY, `${scanId}.json`), JSON.stringify({ ownerId: user.id, guide: stored }));
+      } catch (e) { console.warn('recovery snapshot failed:', e.message); }
+      saveAttempted = true;
+      await saveProcessedGuide(stored, { ownerId: user.id, isPublic: false });
+      saved = true;
+      await rm(path.join(RECOVERY, `${scanId}.json`), { force: true }).catch(e => console.warn('recovery cleanup:', e.message));
+    });
+    if (!aborted) send({ type: 'done', guide: guideForResponse(stored, { admin: isAdmin(user), manual: true }) });
   } catch (e) {
     if (!aborted) console.error('analyze failed:', e?.status || '', e?.message, e?.status ? '' : `\n${String(e?.stack || '').split('\n').slice(1, 4).join('\n')}`);
     const pdfRejected = files.some(isPdf) && e?.status === 400 && /pdf|document/i.test(e?.message || '');
-    if (!aborted) send({ type: 'error', error: friendly(e), ...(pdfRejected ? { code: 'pdf_rejected', detail: apiReason(e) } : {}) });
+    const message = e?.code === 'guide_storage'
+        ? `We could not confirm that your guide was saved. Check My guides before scanning again. Reference: ${scanId}.`
+        : friendly(e);
+    if (!aborted) send({ type: 'error', error: message, ...(pdfRejected ? { code: 'pdf_rejected', detail: apiReason(e) } : {}) });
   } finally {
-    // a scan that did not end in a saved guide (stopped, failed, account gone) leaves nothing behind
-    if (!saved) await removeGuide(scanId).catch(() => {});
+    // A timed-out write may already have committed. Never delete a remote row from this cleanup path.
+    if (!saved && !saveAttempted) await cleanupGuideFiles(scanId);
   }
   res.end();
-});
+}));
 
 // "Stuck on this step?": the browser sends only the guide, the step and the question; the context comes from the stored guide
-app.post('/api/ask', requireUser, async (req, res) => {
+app.post('/api/ask', requireUser, asyncRoute(async (req, res) => {
   if (!asker) return needKey(res);
   const { guide: id, step, question } = req.body || {};
   if (typeof question !== 'string') return res.status(400).json({ error: 'Ask a question first.' });
@@ -365,13 +353,14 @@ app.post('/api/ask', requireUser, async (req, res) => {
   if (!asks(req.user.id) || !askIps(req.ip)) return res.status(429).json({ error: 'That is a lot of questions in one hour. Try again a little later.' });
   if (!askDay('all')) { console.warn('ask: daily limit reached'); return res.status(503).json({ error: 'The help box is resting for today. Try again tomorrow.' }); }
   let g;
-  try {
-    if (id === 'example-bookcase') g = JSON.parse(await readFile(path.join(here, '..', 'web', 'public', 'examples', 'bookcase.json'), 'utf8'));
-    else if (typeof id === 'string' && /^[\w-]+$/.test(id) && canView(req.user, guideRow(id))) {
-      g = JSON.parse(await readFile(guideFile(id), 'utf8'));
-      if (teamLook(req.user, guideRow(id))) noteAdminView(req.user.email, id, 'guide');
+  if (id === 'example-bookcase') g = JSON.parse(await readFile(path.join(here, '..', 'web', 'public', 'examples', 'bookcase.json'), 'utf8'));
+  else if (typeof id === 'string' && /^[\w-]{1,64}$/.test(id)) {
+    const row = await getGuideRecord(id);
+    if (canView(req.user, row)) {
+      g = row.payload;
+      if (teamLook(req.user, row)) noteAdminView(req.user.email, id, 'guide');
     }
-  } catch { /* not found below */ }
+  }
   if (!g) return res.status(404).json({ error: 'Guide not found' });
   const n = Math.max(0, Math.min(g.steps.length, Number.parseInt(step, 10) || 0)), s = g.steps[n - 1];
   const ctx = { product: g.product, step_number: n, total_steps: g.steps.length,
@@ -381,20 +370,27 @@ app.post('/api/ask', requireUser, async (req, res) => {
     const answer = await asker.ask([{ role: 'user', content: ASK_PROMPT(ctx, q) }]);
     res.json({ answer: answer.trim() });
   } catch (e) { res.status(502).json({ error: friendly(e) }); }
-});
+}));
 
 // the signed-in user's guides (admins also see the guides from before accounts)
-app.get('/api/guides', requireUser, (req, res) => {
-  const own = guidesOf(req.user.id);
-  const old = isAdmin(req.user) ? db.prepare('SELECT id, product, steps, created FROM guides WHERE owner IS NULL AND public = 0 ORDER BY created DESC').all() : [];
-  // the team also sees other people's scans, to check them (no names or emails: opening one is recorded, see teamLook)
-  const team = isAdmin(req.user) ? db.prepare('SELECT id, product, steps, created FROM guides WHERE owner IS NOT NULL AND owner <> ? AND public = 0 ORDER BY created DESC LIMIT 500').all(req.user.id) : [];
-  res.json([...own, ...old.map(g => ({ ...g, old: true })), ...team.map(g => ({ ...g, team: true }))]);
-});
-// library guides ("Available manuals"): free to open, no account needed. One card per guide, read from its file
-// (kept until the file changes) plus the example bookcase.
+app.get('/api/guides', requireUser, asyncRoute(async (req, res) => {
+  const rows = await listGuideRows(isAdmin(req.user) ? {} : { ownerId: req.user.id });
+  const summary = r => ({ id: r.id, product: r.product, steps: r.steps, created: r.created });
+  const own = rows.filter(r => r.owner === req.user.id).map(summary);
+  const old = rows.filter(r => r.owner === null && !r.public).map(r => ({ ...summary(r), old: true }));
+  const others = rows.filter(r => r.owner && r.owner !== req.user.id && !r.public).map(r => ({ ...summary(r), team: true }));
+  res.json([...own, ...old, ...others]);
+}));
+// The existing catalogue keeps its checked-in list of IDs. Guide contents and visibility come from Supabase.
 const cards = new Map();
 const EXAMPLE = path.join(here, '..', 'web', 'public', 'examples');
+function cardFromGuide(id, g, extra = {}) {
+  const parts = Object.values(normalizeGuide(g).parts).filter(inBox);
+  const count = board => parts.filter(p => isBoard(p) === board).reduce((n, p) => n + (Number(p.qty) || 1), 0);
+  return { id, product: String(g.product || '').replace(/^\s*ok\.\s*/i, ''), summary: g.summary || '',
+    steps: g.steps?.length || 0, minutes: Number(g.time_minutes) || null, people: Number(g.people) || null,
+    boards: count(true), fittings: count(false), tools: g.tools || [], ...extra };
+}
 async function card(id, file, extra = {}) {
   const { mtimeMs } = await stat(file);
   let c = cards.get(id);
@@ -410,11 +406,14 @@ async function card(id, file, extra = {}) {
   return { id, ...rest, ...extra };
 }
 const coverUrl = async id => { try { return `/api/library/${id}/cover.jpg?v=${Math.round((await stat(path.join(COVERS, `${id}.jpg`))).mtimeMs)}`; } catch { return null; } };
-app.get('/api/library', async (_req, res) => {
+app.get('/api/library', asyncRoute(async (_req, res) => {
   const out = [];
-  for (const r of libraryRows()) {
-    try { out.push(await card(r.id, guideFile(r.id), { title: r.title || null, article: r.article || null, cover: await coverUrl(r.id) })); }
-    catch { /* listed, but its file is gone: leave it out */ }
+  const manifest = JSON.parse(await readFile(path.join(LIB, 'manuals.json'), 'utf8'));
+  for (const entry of manifest) {
+    const r = await getGuideRecord(entry.id);
+    if (!r || r.public !== 1) continue;
+    out.push(cardFromGuide(r.id, r.payload, { title: r.title || entry.title || null,
+      article: r.article ?? entry.article ?? null, cover: await coverUrl(r.id) }));
   }
   out.forEach(c => (c.title ||= c.product));
   out.sort((a, b) => a.title.localeCompare(b.title));
@@ -424,52 +423,107 @@ app.get('/api/library', async (_req, res) => {
     out.unshift({ ...ex, title: ex.product.replace(/\s*\(example\)\s*$/i, '') });
   } catch { /* no example */ }
   res.set('Cache-Control', 'no-cache').json(out);
-});
+}));
 app.get('/api/library/:id/cover.jpg', viewable, (req, res) => {
   res.sendFile(path.join(COVERS, `${req.params.id}.jpg`), { maxAge: '30d' }, err => err && res.status(404).end());
 });
 // delete a guide and the manual it was made from (only the owner)
-app.delete('/api/guides/:id', requireUser, async (req, res) => {
-  const row = /^[\w-]+$/.test(req.params.id) ? guideRow(req.params.id) : null;
+app.delete('/api/guides/:id', requireUser, asyncRoute(async (req, res) => {
+  const row = /^[\w-]{1,64}$/.test(req.params.id) ? await getGuideRecord(req.params.id) : null;
   if (!row || !(row.owner === req.user.id || (!row.owner && !row.public && isAdmin(req.user)))) return res.status(404).json({ error: 'Guide not found' });
   await removeGuide(row.id);
   res.json({ ok: true });
-});
+}));
 // delete the account: its guides, manuals, ratings and sessions
-app.delete('/api/me', requireUser, async (req, res) => {
-  for (const g of guidesOf(req.user.id)) await removeGuide(g.id);
-  deleteUser(req.user); // its ratings go with it (ON DELETE CASCADE)
+app.delete('/api/me', requireUser, asyncRoute(async (req, res) => {
+  await withAccountLock(req.user.id, async () => {
+    for (const g of await listGuideRows({ ownerId: req.user.id })) await removeGuide(g.id);
+    await cleanupAccountRecovery(req.user.id);
+    deleteUser(req.user); // its ratings go with it (ON DELETE CASCADE)
+  });
   const who = req.user.id;
   mirror('deleted the ratings of a deleted account', () => deleteRatingsCloud({ userId: who }));
   res.append('Set-Cookie', '__Host-bi_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0');
   console.log('account deleted');
   res.json({ ok: true });
-});
+}));
 async function removeGuide(id) {
-  await rm(path.join(DATA, `${id}.json`), { force: true });
-  await rm(path.join(PAGES, id), { recursive: true, force: true });
-  // the model's raw replies for this scan (server/data/raw/<id>-<pass>.txt)
-  try { for (const f of await readdir(RAW)) if (f.startsWith(`${id}-`)) await rm(path.join(RAW, f), { force: true }); } catch { /* no raw folder */ }
-  db.prepare('DELETE FROM guides WHERE id = ?').run(id);
+  await deleteProcessedGuide(id);
   deleteRatingsOfGuide(id);
-  // and the copies in Supabase
-  mirror(`deleted guide ${id}`, () => deleteProcessedGuide(id));
   mirror(`deleted the ratings of guide ${id}`, () => deleteRatingsCloud({ guideId: id }));
+  await cleanupGuideFiles(id);
+}
+async function cleanupGuideFiles(id) {
+  // A cloud acknowledgement comes first. Local assets are never used to recreate deleted guides.
+  const local = [
+    rm(path.join(DATA, `${id}.json`), { force: true }),
+    rm(path.join(RECOVERY, `${id}.json`), { force: true }),
+    rm(path.join(PAGES, id), { recursive: true, force: true })
+  ];
+  for (const result of await Promise.allSettled(local)) {
+    if (result.status === 'rejected') console.warn(`local cleanup ${id}:`, result.reason.message);
+  }
+  // the model's raw replies for this scan (server/data/raw/<id>-<pass>.txt)
+  try { for (const f of await readdir(RAW)) if (f.startsWith(`${id}-`)) await rm(path.join(RAW, f), { force: true }); }
+  catch (e) { if (e.code !== 'ENOENT') console.warn(`raw cleanup ${id}:`, e.message); }
+}
+async function cleanupAccountRecovery(ownerId) {
+  let files;
+
+  try {
+    files = await readdir(RECOVERY);
+  } catch (e) {
+    if (e.code === 'ENOENT') return;
+    throw e;
+  }
+
+  for (const file of files.filter(
+      f => /^[\w-]{1,64}\.json$/.test(f)
+  )) {
+    let recovery;
+
+    try {
+      recovery = JSON.parse(
+          await readFile(path.join(RECOVERY, file), 'utf8')
+      );
+    } catch (e) {
+      // Another scan may have successfully removed its snapshot.
+      if (e.code === 'ENOENT') continue;
+
+      // Preserve an unreadable snapshot rather than guessing its owner.
+      if (e instanceof SyntaxError) {
+        console.warn(
+            'Invalid recovery snapshot left for manual cleanup:',
+            file
+        );
+        continue;
+      }
+
+      throw e;
+    }
+
+    if (recovery?.ownerId === ownerId) {
+      await cleanupGuideFiles(file.slice(0, -5));
+    }
+  }
 }
 
 /* ---------- ratings: one per person and guide, changed by saving again ---------- */
 // only for a guide the person can open (the example too), and only signed in, so each rating is one real person's
 const EXAMPLE_ID = 'example-bookcase';
-const rateable = (user, id) => { const row = guideRow(id); return id === EXAMPLE_ID || (canView(user, row) && !teamLook(user, row)); }; // the team does not rate others' guides
+const rateable = (user, id, row) => id === EXAMPLE_ID || (canView(user, row) && !teamLook(user, row));
 const rates = limiter(30, 60 * 60e3); // saves per account per hour
-const ratingRoute = (req, res, next) => {
-  if (!/^[\w-]{1,64}$/.test(req.params.id) || !rateable(req.user, req.params.id)) return res.status(404).json({ error: 'Guide not found' });
+const ratingRoute = asyncRoute(async (req, res, next) => {
+  if (!/^[\w-]{1,64}$/.test(req.params.id)) return res.status(404).json({ error: 'Guide not found' });
+  const row = req.params.id === EXAMPLE_ID ? null : await getGuideRecord(req.params.id);
+  if (!rateable(req.user, req.params.id, row)) return res.status(404).json({ error: 'Guide not found' });
+  req.guideRow = row;
   next();
-};
+});
 app.get('/api/guides/:id/rating', requireUser, ratingRoute, (req, res) => {
   res.json({ rating: ratingOf(req.params.id, req.user.id) });
 });
-app.put('/api/guides/:id/rating', requireUser, ratingRoute, async (req, res) => {
+app.put('/api/guides/:id/rating', requireUser, ratingRoute, asyncRoute(async (req, res) => {
   const { stars, comment = '' } = req.body || {};
   if (!Number.isInteger(stars) || stars < 1 || stars > 5) return res.status(400).json({ error: 'Choose 1 to 5 stars.' });
   if (typeof comment !== 'string') return res.status(400).json({ error: 'Bad request.' });
@@ -477,13 +531,12 @@ app.put('/api/guides/:id/rating', requireUser, ratingRoute, async (req, res) => 
   const text = comment.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000B-\u001F\u007F]/g, '').trim();
   if (text.length > 500) return res.status(400).json({ error: 'Please keep the comment under 500 characters.' });
   if (!rates(req.user.id)) return res.status(429).json({ error: 'That is a lot of ratings in one hour. Try again later.' });
-  let g = {};
-  try { g = JSON.parse(await readFile(req.params.id === EXAMPLE_ID ? path.join(EXAMPLE, 'bookcase.json') : guideFile(req.params.id), 'utf8')); } catch { /* names stay empty */ }
+  const g = req.guideRow?.payload ?? JSON.parse(await readFile(path.join(EXAMPLE, 'bookcase.json'), 'utf8'));
   const row = saveRating({ guideId: req.params.id, userId: req.user.id, stars, comment: text,
     product: String(g.furniture || g.product || '').slice(0, 100) || null, company: g.company ? String(g.company).slice(0, 60) : null });
   mirror(`saved a rating of guide ${row.guide_id}`, () => saveRatingCloud(row));
   res.json({ rating: { stars: row.stars, comment: row.comment, updated: row.updated } });
-});
+}));
 // all ratings combined, for admins: per guide (count, average, stars) and the newest comments, without who wrote them
 app.get('/api/ratings', requireUser, (req, res) => {
   if (!isAdmin(req.user)) return res.status(404).json({ error: 'Not found' });
@@ -497,15 +550,8 @@ app.get('/api/guides/:id/page/:n', manualViewable, (req, res) => {
   if (!/^\d{1,3}$/.test(req.params.n)) return res.status(400).end();
   res.sendFile(path.join(PAGES, req.params.id, `${req.params.n.padStart(3, '0')}.jpg`), err => err && res.status(404).end());
 });
-app.get('/api/guides/:id', viewable, async (req, res) => {
-  try {
-    const g = JSON.parse(await readFile(guideFile(req.params.id), 'utf8'));
-    // what a scan cost and how the checks went is for admins only
-    if (!isAdmin(req.user)) { delete g.cost; delete g.model; delete g.check; }
-    if (!ownsGuide(req.user, guideRow(req.params.id))) delete g.manual; // see manualViewable
-    res.json(g);
-  }
-  catch { res.status(404).json({ error: 'Guide not found' }); }
+app.get('/api/guides/:id', viewable, (req, res) => {
+  res.json(guideForResponse(req.guideRow.payload, { admin: isAdmin(req.user), manual: ownsGuide(req.user, req.guideRow) }));
 });
 
 // production: serve the built web app
@@ -524,6 +570,7 @@ app.get(/^\/(?!api\/).*/, (_req, res, next) => res.sendFile(path.join(dist, 'ind
 app.use((err, _req, res, _next) => {
   console.error('request failed:', err?.message);
   if (res.headersSent) return res.end();
+  if (err?.code === 'guide_storage') return res.status(503).json({ error: err.message });
   const s = err?.status && err.status < 500 ? err.status : 500;
   res.status(s).json({ error: s === 413 ? 'That is too large.' : s === 400 ? 'Bad request.' : 'Something went wrong.' });
 });
@@ -549,9 +596,9 @@ function friendly(e) {
 }
 
 app.listen(PORT, () => console.log(`Buildit API on http://localhost:${PORT}  (AI: ${ai ? MODEL : 'off, no API key'})`))
-  .on('error', e => {
-    // usually a Buildit server that is still running in another terminal
-    if (e.code === 'EADDRINUSE') console.error(`Port ${PORT} is already in use: Buildit is probably still running somewhere else. Stop it (Ctrl+C in that terminal, or: lsof -ti :${PORT} | xargs kill) and start again.`);
-    else console.error('Server could not start:', e.message);
-    process.exit(1);
-  });
+    .on('error', e => {
+      // usually a Buildit server that is still running in another terminal
+      if (e.code === 'EADDRINUSE') console.error(`Port ${PORT} is already in use: Buildit is probably still running somewhere else. Stop it (Ctrl+C in that terminal, or: lsof -ti :${PORT} | xargs kill) and start again.`);
+      else console.error('Server could not start:', e.message);
+      process.exit(1);
+    });
