@@ -20,6 +20,7 @@ import { getSupabase, supabaseConfigured } from './supabase.js';
 import { syncGuide, mirror } from './guide-sync.js';
 import { deleteProcessedGuide } from './guide-store.js';
 import { saveRatingCloud, deleteRatingsCloud } from './rating-store.js';
+import { takeAsk, giveBackAsk, deleteAsksOfGuide } from './db.js';
 import { ratingOf, saveRating, deleteRatingsOfGuide, ratingSummary, ratingComments, noteAdminView } from './db.js';
 import { MAX_PAGES, tierFor, outputRoom } from './pricing.js';
 
@@ -130,6 +131,8 @@ const manualViewable = (req, res, next) => {
 };
 const scanning = new Set(); // one scan at a time per account
 // the ask box costs money per question: per account, per address, and for the whole site per day (ASK_DAILY_LIMIT)
+// and per person and guide, for good (ASK_PER_GUIDE, default 30: no manual needs more; the team is not limited)
+const ASK_PER_GUIDE = Number(process.env.ASK_PER_GUIDE) || 30;
 const asks = limiter(40, 60 * 60e3), askIps = limiter(60, 60 * 60e3), askDay = limiter(Number(process.env.ASK_DAILY_LIMIT) || 500, 864e5);
 const MAX_UPLOAD = 80 * 1024 * 1024; // all pages of one scan together
 
@@ -373,6 +376,9 @@ app.post('/api/ask', requireUser, async (req, res) => {
     }
   } catch { /* not found below */ }
   if (!g) return res.status(404).json({ error: 'Guide not found' });
+  const counted = !isAdmin(req.user);
+  if (counted && !takeAsk(id, req.user.id, ASK_PER_GUIDE))
+    return res.status(429).json({ error: `You have used all ${ASK_PER_GUIDE} questions for this guide.` });
   const n = Math.max(0, Math.min(g.steps.length, Number.parseInt(step, 10) || 0)), s = g.steps[n - 1];
   const ctx = { product: g.product, step_number: n, total_steps: g.steps.length,
     step: s ? { title: s.title, text: s.text, tip: s.tip, warn: s.warn, need: (s.need || []).map(([p, k]) => ({ id: p, qty: k, name: g.parts?.[p]?.name })) } : 'Parts check before building',
@@ -380,7 +386,10 @@ app.post('/api/ask', requireUser, async (req, res) => {
   try {
     const answer = await asker.ask([{ role: 'user', content: ASK_PROMPT(ctx, q) }]);
     res.json({ answer: answer.trim() });
-  } catch (e) { res.status(502).json({ error: friendly(e) }); }
+  } catch (e) {
+    if (counted) giveBackAsk(id, req.user.id);
+    res.status(502).json({ error: friendly(e) });
+  }
 });
 
 // the signed-in user's guides (admins also see the guides from before accounts)
@@ -452,6 +461,7 @@ async function removeGuide(id) {
   try { for (const f of await readdir(RAW)) if (f.startsWith(`${id}-`)) await rm(path.join(RAW, f), { force: true }); } catch { /* no raw folder */ }
   db.prepare('DELETE FROM guides WHERE id = ?').run(id);
   deleteRatingsOfGuide(id);
+  deleteAsksOfGuide(id);
   // and the copies in Supabase
   mirror(`deleted guide ${id}`, () => deleteProcessedGuide(id));
   mirror(`deleted the ratings of guide ${id}`, () => deleteRatingsCloud({ guideId: id }));

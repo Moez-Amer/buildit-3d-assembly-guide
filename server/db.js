@@ -29,6 +29,9 @@ db.exec(`
   -- (27 Nov 2026): the team may look to find and fix mistakes, and this record shows who looked at what and when
   CREATE TABLE IF NOT EXISTS admin_views (admin TEXT NOT NULL, guide_id TEXT NOT NULL, what TEXT NOT NULL, day TEXT NOT NULL,
     first_at TEXT NOT NULL, PRIMARY KEY (admin, guide_id, what, day));
+  -- help-box questions asked per person and guide (12 Dec 2026): each guide allows ASK_PER_GUIDE questions per person
+  CREATE TABLE IF NOT EXISTS asks (guide_id TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (guide_id, user_id));
   -- all ratings combined, one row per guide: SELECT * FROM rating_summary
   CREATE VIEW IF NOT EXISTS rating_summary AS
     SELECT guide_id, MAX(product) AS product, MAX(company) AS company, COUNT(*) AS ratings, ROUND(AVG(stars), 2) AS average,
@@ -119,6 +122,15 @@ export function noteAdminView(adminEmail, guideId, what) {
 export const adminViews = (guideId = null, limit = 500) => (guideId
   ? db.prepare('SELECT * FROM admin_views WHERE guide_id = ? ORDER BY first_at DESC LIMIT ?').all(guideId, limit)
   : db.prepare('SELECT * FROM admin_views ORDER BY first_at DESC LIMIT ?').all(limit));
+
+/* ---------- help-box questions ---------- */
+/** Uses up one of a person's questions for a guide. Returns false once `max` are used (counted in one statement, so
+ *  two questions sent at once cannot both slip past the last place). */
+export const takeAsk = (guideId, userId, max) => !!db.prepare(`INSERT INTO asks (guide_id, user_id, n) VALUES (?, ?, 1)
+  ON CONFLICT (guide_id, user_id) DO UPDATE SET n = n + 1 WHERE n < ? RETURNING n`).get(guideId, userId, max);
+/** Gives a question back when it got no answer (the AI call failed). */
+export const giveBackAsk = (guideId, userId) => db.prepare('UPDATE asks SET n = n - 1 WHERE guide_id = ? AND user_id = ? AND n > 0').run(guideId, userId);
+export const deleteAsksOfGuide = guideId => db.prepare('DELETE FROM asks WHERE guide_id = ?').run(guideId);
 
 /* ---------- ratings ---------- */
 export const ratingOf = (guideId, userId) =>
