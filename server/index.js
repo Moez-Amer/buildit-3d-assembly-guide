@@ -21,6 +21,7 @@ import { mirror } from './guide-sync.js';
 import { checkGuideStorage, getGuideRecord, saveProcessedGuide, listGuideRows, deleteProcessedGuide } from './guide-store.js';
 import { canViewGuide, ownsGuide as owns, teamLook as team, guideForResponse, asyncRoute, withAccountLock } from './guide-access.js';
 import { saveRatingCloud, deleteRatingsCloud } from './rating-store.js';
+import { takeAsk, giveBackAsk, offTopicCount, noteOffTopic, deleteAsksOfGuide } from './db.js';
 import { ratingOf, saveRating, deleteRatingsOfGuide, ratingSummary, ratingComments, noteAdminView } from './db.js';
 import { MAX_PAGES, tierFor, outputRoom } from './pricing.js';
 
@@ -107,6 +108,11 @@ const manualViewable = asyncRoute(async (req, res, next) => {
 });
 const scanning = new Set(); // one scan at a time per account
 // the ask box costs money per question: per account, per address, and for the whole site per day (ASK_DAILY_LIMIT)
+// and per person and guide, for good (ASK_PER_GUIDE, default 30: no manual needs more; the team is not limited)
+const ASK_PER_GUIDE = Number(process.env.ASK_PER_GUIDE) || 30;
+// questions that are not about the build (the model tags them [OFF_TOPIC]): after ASK_OFF_TOPIC (default 3) the help box
+// closes for that person and guide
+const ASK_OFF_TOPIC = Number(process.env.ASK_OFF_TOPIC) || 3;
 const asks = limiter(40, 60 * 60e3), askIps = limiter(60, 60 * 60e3), askDay = limiter(Number(process.env.ASK_DAILY_LIMIT) || 500, 864e5);
 const MAX_UPLOAD = 80 * 1024 * 1024; // all pages of one scan together
 
@@ -362,14 +368,29 @@ app.post('/api/ask', requireUser, asyncRoute(async (req, res) => {
     }
   }
   if (!g) return res.status(404).json({ error: 'Guide not found' });
+  const counted = !isAdmin(req.user);
+  if (counted && offTopicCount(id, req.user.id) >= ASK_OFF_TOPIC)
+    return res.status(403).json({ error: `The help box is closed for this guide after ${ASK_OFF_TOPIC} questions that were not about the build.` });
+  if (counted && !takeAsk(id, req.user.id, ASK_PER_GUIDE))
+    return res.status(429).json({ error: `You have used all ${ASK_PER_GUIDE} questions for this guide.` });
   const n = Math.max(0, Math.min(g.steps.length, Number.parseInt(step, 10) || 0)), s = g.steps[n - 1];
   const ctx = { product: g.product, step_number: n, total_steps: g.steps.length,
     step: s ? { title: s.title, text: s.text, tip: s.tip, warn: s.warn, need: (s.need || []).map(([p, k]) => ({ id: p, qty: k, name: g.parts?.[p]?.name })) } : 'Parts check before building',
     previous: g.steps[n - 2]?.text || null, next: g.steps[n]?.text || null };
   try {
-    const answer = await asker.ask([{ role: 'user', content: ASK_PROMPT(ctx, q) }]);
-    res.json({ answer: answer.trim() });
-  } catch (e) { res.status(502).json({ error: friendly(e) }); }
+    let answer = (await asker.ask([{ role: 'user', content: ASK_PROMPT(ctx, q) }])).trim();
+    const off = /\[OFF_TOPIC\]/i.test(answer);
+    answer = answer.replace(/\s*\[OFF_TOPIC\]\s*/gi, ' ').trim();
+    if (off && counted) {
+      const used = noteOffTopic(id, req.user.id), left = ASK_OFF_TOPIC - used;
+      if (left <= 0) answer += ' The help box is now closed for this guide.';
+      else if (left === 1) answer += ' One more question that is not about this build and the help box closes for this guide.';
+    }
+    res.json({ answer });
+  } catch (e) {
+    if (counted) giveBackAsk(id, req.user.id);
+    res.status(502).json({ error: friendly(e) });
+  }
 }));
 
 // the signed-in user's guides (admins also see the guides from before accounts)
@@ -450,6 +471,7 @@ app.delete('/api/me', requireUser, asyncRoute(async (req, res) => {
 async function removeGuide(id) {
   await deleteProcessedGuide(id);
   deleteRatingsOfGuide(id);
+  deleteAsksOfGuide(id);
   mirror(`deleted the ratings of guide ${id}`, () => deleteRatingsCloud({ guideId: id }));
   await cleanupGuideFiles(id);
 }
