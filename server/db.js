@@ -19,6 +19,7 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS guides (id TEXT PRIMARY KEY, owner TEXT REFERENCES users(id) ON DELETE SET NULL, product TEXT, steps INTEGER, created TEXT, public INTEGER NOT NULL DEFAULT 0);
   CREATE INDEX IF NOT EXISTS guides_owner ON guides(owner);
   CREATE TABLE IF NOT EXISTS notices (user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL, sent TEXT NOT NULL, PRIMARY KEY (user_id, kind));
+  -- LEGACY since 12 Dec 2026, ratings are kept in Supabase (server/rating-store.js); kept to copy old rows once.
   -- one rating per person and guide (27 Nov 2026); saving again changes it. product and company are copied from the
   -- guide when the rating is saved, so the list stays readable after a guide is renamed. Deleting the account deletes them.
   CREATE TABLE IF NOT EXISTS ratings (guide_id TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -142,18 +143,6 @@ export const noteOffTopic = (guideId, userId) =>
 export const deleteAsksOfGuide = guideId => db.prepare('DELETE FROM asks WHERE guide_id = ?').run(guideId);
 
 /* ---------- ratings ---------- */
-export const ratingOf = (guideId, userId) =>
-  db.prepare('SELECT stars, comment, updated FROM ratings WHERE guide_id = ? AND user_id = ?').get(guideId, userId) ?? null;
-/** Saves (or changes) one person's rating of one guide. Returns the stored row. */
-export function saveRating({ guideId, userId, stars, comment, product = null, company = null }) {
-  const t = new Date().toISOString();
-  return db.prepare(`INSERT INTO ratings (guide_id, user_id, stars, comment, product, company, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT (guide_id, user_id) DO UPDATE SET stars = excluded.stars, comment = excluded.comment, product = excluded.product,
-      company = excluded.company, updated = excluded.updated
-    RETURNING *`).get(guideId, userId, stars, comment, product, company, t, t);
-}
-export const deleteRatingsOfGuide = guideId => db.prepare('DELETE FROM ratings WHERE guide_id = ?').run(guideId);
-export const ratingSummary = () => db.prepare('SELECT * FROM rating_summary ORDER BY ratings DESC, average DESC').all();
-/** The newest comments, with their stars and guide (who wrote them is left out). */
-export const ratingComments = (limit = 200) => db.prepare(`SELECT guide_id, product, company, stars, comment, updated FROM ratings
-  WHERE comment <> '' ORDER BY updated DESC LIMIT ?`).all(limit);
+// Ratings moved to Supabase on 12 Dec 2026 (server/rating-store.js). The ratings table above only holds what was saved
+// before that, until scripts/migrate-ratings.mjs has copied it.
+

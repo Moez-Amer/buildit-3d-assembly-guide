@@ -31,6 +31,14 @@ const ICON = {
   box: '<svg width="56" height="56" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l18-8 18 8v19l-18 8-18-8z"/><path d="M6 15l18 8 18-8M24 23v19"/></svg>',
 };
 
+// count and average of the ratings (everyone sees them; only signed-in people can rate, on the guide's last screen)
+function rateLine(r) {
+  if (!r) return '';
+  if (!r.ratings) return '<p class="mc-rate none">No ratings yet</p>';
+  const avg = r.average.toFixed(1);
+  return `<p class="mc-rate"><span aria-hidden="true">★ ${avg}</span><span class="sr">Rated ${avg} of 5</span> · ${r.ratings} rating${r.ratings === 1 ? '' : 's'}</p>`;
+}
+
 function cardHtml(m) {
   const people = m.people ? `<span class="mc-people" title="${m.people} ${m.people > 1 ? 'people' : 'person'}">${ICON.person.repeat(Math.min(m.people, 4))}<span class="sr">${m.people} ${m.people > 1 ? 'people' : 'person'}</span></span>` : '';
   const cover = m.cover
@@ -43,6 +51,7 @@ function cardHtml(m) {
         <h2 class="mc-title"><a class="mc-link" href="#/guide/${encodeURIComponent(m.id)}">${esc(m.title)}</a></h2>
         ${m.article ? `<p class="mc-art"><span class="sr">Article number </span>${esc(m.article)}</p>` : ''}
       </div>
+      ${rateLine(m.rating)}
       <dl class="mc-facts">
         <div><dt class="sr">Steps</dt><dd>${ICON.steps}${m.steps} steps</dd></div>
         ${time(m.minutes) ? `<div><dt class="sr">Time</dt><dd>${ICON.time}${time(m.minutes)}</dd></div>` : ''}

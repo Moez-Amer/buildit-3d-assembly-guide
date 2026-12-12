@@ -53,6 +53,7 @@ export function openGuide(g) {
   if (g.time_minutes) m.push(`about ${g.time_minutes} min`);
   if (g.people >= 2) m.push('2 people needed');
   $('p-meta').textContent = m.join(' · ');
+  meta = m; summary = null; myRating = null; loadSummary(g.id);
   $('mode-tag').hidden = !g.example;
   const signedIn = !!currentUser();
   $('ask-signin').hidden = signedIn; $('ask-form').hidden = !signedIn;
@@ -145,12 +146,32 @@ function donePanel() {
 
 // "How helpful was this guide?": signed in, the rating is saved with the account, one per guide (saving again
 // changes it), and the team sees all ratings together (GET /api/ratings, scripts/ratings.mjs). Signed out: a link to sign in.
-let stars = 0;
+let stars = 0, meta = [], summary = null, myRating = null;
+const rateText = r => !r ? '' : r.ratings ? `★ ${r.average.toFixed(1)} (${r.ratings})` : 'No ratings yet';
+const rateLong = r => r?.ratings ? `Rated ${r.average.toFixed(1)} of 5 by ${r.ratings} ${r.ratings === 1 ? 'person' : 'people'}.` : 'Nobody has rated this guide yet.';
+// count and average for everyone, signed in or not, next to the steps and time in the top bar; the person's own
+// rating comes with it when they are signed in
+function showSummary(r) {
+  summary = r;
+  $('p-meta').textContent = [...meta, rateText(r)].filter(Boolean).join(' · ');
+  $('p-meta').title = r ? rateLong(r) : '';
+  if ($('rating-sum')) $('rating-sum').textContent = rateLong(r);
+}
+async function loadSummary(id) {
+  try {
+    const j = await (await api(`/api/guides/${encodeURIComponent(id)}/rating`)).json();
+    if (guide?.id !== id) return; // another guide by now
+    myRating = j.rating ?? null;
+    showSummary(j.summary ?? null);
+    if (done) fillRating();
+  } catch { /* the guide works without its rating */ }
+}
 function ratingBox() {
-  if (!currentUser()) return `<div class="guide-rating"><h3>How helpful was this guide?</h3>
+  const sum = `<p class="muted" id="rating-sum"></p>`;
+  if (!currentUser()) return `<div class="guide-rating"><h3>How helpful was this guide?</h3>${sum}
     <p class="muted"><a href="#/signin">Sign in</a> to rate it. Ratings show us which guides are hard to follow.</p></div>`;
   return `<div class="guide-rating" id="rating">
-    <h3 id="rating-h">How helpful was this guide?</h3>
+    <h3 id="rating-h">How helpful was this guide?</h3>${sum}
     <div class="rating-stars" role="group" aria-labelledby="rating-h">${[1, 2, 3, 4, 5].map(n =>
       `<button type="button" data-rate="${n}" aria-label="${n} of 5 stars" aria-pressed="false">☆</button>`).join('')}</div>
     <label for="rating-comment">What could we improve? (optional)</label>
@@ -168,19 +189,15 @@ function showStars(n) {
   });
   if ($('save-rating')) $('save-rating').disabled = !n;
 }
-// the person's earlier rating of this guide, when the done screen opens
-async function loadRating() {
-  const id = guide.id;
-  if (!$('rating') || !id) return;
-  showStars(0);
-  try {
-    const { rating } = await (await api(`/api/guides/${encodeURIComponent(id)}/rating`)).json();
-    if (!rating || guide?.id !== id || !$('rating')) return; // another guide or step by now
-    showStars(rating.stars);
-    $('rating-comment').value = rating.comment || '';
-    $('save-rating').textContent = 'Update rating';
-    $('rating-status').textContent = 'You rated this guide before. Change it any time.';
-  } catch { /* the form still works; saving says what went wrong */ }
+// the done screen: the count and average, and the person's earlier rating of this guide
+function fillRating() {
+  if (summary) showSummary(summary);
+  if (!$('rating')) return;
+  showStars(myRating?.stars || 0);
+  if (!myRating) return;
+  $('rating-comment').value = myRating.comment || '';
+  $('save-rating').textContent = 'Update rating';
+  $('rating-status').textContent = 'You rated this guide before. Change it any time.';
 }
 $('step').addEventListener('click', async e => {
   if (!guide || !done || !$('rating')) return;
@@ -190,7 +207,8 @@ $('step').addEventListener('click', async e => {
   const btn = $('save-rating'), status = $('rating-status');
   btn.disabled = true; status.textContent = 'Saving…';
   try {
-    await api(`/api/guides/${encodeURIComponent(guide.id)}/rating`, { method: 'PUT', body: { stars, comment: $('rating-comment').value } });
+    const j = await (await api(`/api/guides/${encodeURIComponent(guide.id)}/rating`, { method: 'PUT', body: { stars, comment: $('rating-comment').value } })).json();
+    myRating = j.rating; showSummary(j.summary ?? summary);
     status.textContent = 'Saved. Thank you!';
     btn.textContent = 'Update rating';
   } catch (err) {
@@ -205,7 +223,7 @@ function render() {
   $('progress').innerHTML = Array.from({ length: N + 1 }, (_, i) => `<button tabindex="-1" title="${i ? `Step ${i}` : 'Parts check'}" class="${done || i < cur ? 'done' : i === cur ? 'cur' : ''}" data-i="${i}"${!done && i === cur ? ' aria-current="step"' : ''}></button>`).join('');
   const el = $('step');
   el.innerHTML = done ? donePanel() : s ? stepPanel(s) : partsCheck();
-  if (done) loadRating();
+  if (done) fillRating();
   if (!RM) { el.classList.remove('swap'); void el.offsetWidth; el.classList.add('swap'); }
   $('side-body').scrollTop = 0;
   if (s && !done) showPage(hasManual(guide) ? pageNumber(s.page) : null);

@@ -171,9 +171,12 @@ HTTPS is required for getUserMedia (live camera) on phones.
   names or emails. Tested with test accounts: other people and signed-out visitors get 404 for someone's guide,
   manual, rating and delete; admins can open but not delete or rate, and each look is recorded.
 - Ratings (27 Nov 2026): "How helpful was this guide?" on the Done screen. Signed in only, one per person and guide (saving
-  again changes it), for any guide the person can open plus the example. SQLite table `ratings` (account deleted → its
-  ratings go; guide deleted → its ratings go), view `rating_summary` = all ratings combined per guide. API:
-  `GET|PUT /api/guides/:id/rating` ({stars 1–5, comment ≤ 500 chars, plain text}, 30 saves per account per hour),
+  again changes it), for any guide the person can open plus the example. Kept in Supabase since 12 Dec 2026 (table
+  `guide_ratings`, view `guide_rating_summary`, `server/rating-store.js`; account deleted → its ratings go; guide deleted →
+  its ratings go). Count and average are public: on the library cards, in the build screen's top bar and on the Done screen,
+  for everyone who can open the guide, signed in or not. API: `GET /api/guides/:id/rating` (anyone who can open the guide:
+  `{summary:{ratings, average}, rating}`, own rating only when signed in), `PUT /api/guides/:id/rating` (signed in;
+  {stars 1–5, comment ≤ 500 chars, plain text}, 30 saves per account per hour),
   `GET /api/ratings` (admins: per-guide summary + newest comments, without who wrote them). CLI: `node scripts/ratings.mjs [--comments]`.
 - Pricing and scan limits (27 Nov 2026, `server/pricing.js`): one payment per manual by its pages, €1.99 up to 16, €2.99 up
   to 32, €5.99 up to 60 (VAT included; payments are not built yet; the website's Pricing section shows the same). Before any
@@ -182,10 +185,13 @@ HTTPS is required for getUserMedia (live camera) on phones.
   has an AI budget ($1.15 / $1.85 / $3.90: the price less VAT, card fees and a 20% margin): the read pass may write only
   what the budget leaves, and repair/compare are skipped once it is spent (`SCAN_BUDGET=0` lifts it). Saved as the
   guide's `billing` (admins only). Scanning with one's own API key was removed the same day: one price list for everyone.
-- Supabase (optional, SUPABASE_URL + SUPABASE_SECRET_KEY): a copy for the team, the local SQLite stays the record. Finished guides
-  (`processed_guides`, written after the person gets the guide), ratings (`guide_ratings`, view `guide_rating_summary`),
-  deletes of guides, ratings and accounts, and the library's public flag (scripts/library.mjs) are mirrored in the background
-  (`mirror()` in server/guide-sync.js); a failed cloud write is only logged. Migrations in `supabase/migrations/`.
+- Supabase (required since 12 Dec 2026, SUPABASE_URL + SUPABASE_SECRET_KEY; the server does not start without it) is where
+  finished guides (`processed_guides`: JSON, owner, public flag, library title/article) and ratings (`guide_ratings`) are
+  kept; every write is awaited and an outage answers 503 (no local fallback). SQLite keeps accounts, sessions, help-box
+  counts and the team's look records. Details, cutover and recovery: `docs/guide-storage.md`. One-time imports of older
+  local data: `node scripts/migrate-guides.mjs` and `node scripts/migrate-ratings.mjs` (dry run first, then `--apply`).
+  Original manuals (PDF, page pictures) still stay on disk in `server/data/pages/`. Migrations in `supabase/migrations/`.
+  Tests: `npm test` (offline, a stand-in for Supabase); `node scripts/test-supabase.mjs` against the real project.
   Scanning: ADMIN_EMAILS only until payments (`SCAN_ACCESS=everyone` opens it); others see "early access".
   `scripts/notify-scan-open.mjs` sends the one promised "scanning is open" email.
 - Email (24 Nov 2026): `server/mail.js` sends everything: Resend when `RESEND_API_KEY` is set, else SMTP (`SMTP_URL`). Keys only

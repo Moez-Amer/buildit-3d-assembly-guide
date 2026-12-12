@@ -4,7 +4,7 @@ Supabase `processed_guides` owns completed guide JSON, owner IDs, visibility, cr
 
 `server/guide-store.js` is the application interface; `server/guide-repository.js` contains Supabase queries. A later move to another database replaces this adapter/composition while retaining the interface. Moving only the application to another host keeps the current Supabase URL and credentials.
 
-SQLite still owns users, login tokens, sessions, and audit records. Owner IDs in Supabase are the existing SQLite user IDs, without a foreign key to `auth.users`. The existing optional cloud rating copies retain their current behavior. Preserve the canonical SQLite database when changing hosts; a new account created with the same email can have a different ID.
+SQLite still owns users, login tokens, sessions, and audit records. Owner IDs in Supabase are the existing SQLite user IDs, without a foreign key to `auth.users`. Ratings are kept in Supabase too (`guide_ratings`, view `guide_rating_summary`, `server/rating-store.js`, since 12 Dec 2026): every save and delete is awaited, an outage answers 503, and the old SQLite `ratings` table is only read once by `node scripts/migrate-ratings.mjs [--apply]`. Preserve the canonical SQLite database when changing hosts; a new account created with the same email can have a different ID.
 
 Original PDFs/page images, raw scan replies and covers remain on disk. Successful guide storage does not imply that these assets are cloud-hosted. Persist and back them up during any hosting move.
 
@@ -29,7 +29,7 @@ Do not run the legacy importer again after the new server accepts writes. It is 
 ## Verification
 
 ```powershell
-npm run test:guide-storage
+npm test
 node scripts/test-supabase.mjs
 npm run build
 node scripts/check-guide.mjs web/public/examples/bookcase.json
@@ -52,6 +52,6 @@ The command refuses deleted accounts, uses the same ID, never overwrites differe
 
 The current design assumes one application server. Saves and account deletion are serialized per account inside that process; scripts must run with the server stopped when recovering/importing. Multi-instance writes need cross-process coordination before scaling.
 
-There is no transaction spanning Supabase and SQLite. Account deletion can partially remove guides before a database outage; the account is kept until remaining guide deletions succeed, so retry it. After cloud deletion, local asset cleanup failures are logged and need operator attention. Rating replication remains best effort and is not covered by guide-storage guarantees.
+There is no transaction spanning Supabase and SQLite. Account deletion can partially remove guides before a database outage; the account is kept until remaining guide deletions succeed, so retry it. After cloud deletion, local asset cleanup failures are logged and need operator attention. Deleting a guide deletes its ratings; deleting an account deletes that person's ratings before the account itself, so a failure leaves the account to retry.
 
 Before cutover, rollback means returning to the untouched old version and backup. After new Supabase writes begin, do not simply restart the old local-first version: it would ignore new records and reintroduce stale state. Plan an explicit export/reconciliation before such a rollback.

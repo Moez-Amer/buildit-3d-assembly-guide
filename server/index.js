@@ -17,12 +17,11 @@ import { countIssues, issueLine } from '../web/src/check.js';
 import { autoFix } from '../web/src/autofix.js';
 import { applyEdits, isEditList } from '../web/src/edits.js';
 import { supabaseConfigured } from './supabase.js';
-import { mirror } from './guide-sync.js';
 import { checkGuideStorage, getGuideRecord, saveProcessedGuide, listGuideRows, deleteProcessedGuide } from './guide-store.js';
 import { canViewGuide, ownsGuide as owns, teamLook as team, guideForResponse, asyncRoute, withAccountLock } from './guide-access.js';
-import { saveRatingCloud, deleteRatingsCloud } from './rating-store.js';
+import { ratingOf, saveRating, ratingSummaries, allRatingSummaries, ratingComments, deleteRatings } from './rating-store.js';
 import { takeAsk, giveBackAsk, offTopicCount, noteOffTopic, deleteAsksOfGuide } from './db.js';
-import { ratingOf, saveRating, deleteRatingsOfGuide, ratingSummary, ratingComments, noteAdminView } from './db.js';
+import { noteAdminView } from './db.js';
 import { MAX_PAGES, tierFor, outputRoom } from './pricing.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -443,6 +442,11 @@ app.get('/api/library', asyncRoute(async (_req, res) => {
       cover: existsSync(path.join(EXAMPLE, 'bookcase-cover.jpg')) ? '/examples/bookcase-cover.jpg' : null });
     out.unshift({ ...ex, title: ex.product.replace(/\s*\(example\)\s*$/i, '') });
   } catch { /* no example */ }
+  // count and average per card; the list still shows when ratings cannot be read
+  try {
+    const sums = await ratingSummaries(out.map(c => c.id));
+    for (const c of out) c.rating = sums.get(c.id) ?? null;
+  } catch (e) { console.warn('library ratings:', e.message); }
   res.set('Cache-Control', 'no-cache').json(out);
 }));
 app.get('/api/library/:id/cover.jpg', viewable, (req, res) => {
@@ -460,19 +464,17 @@ app.delete('/api/me', requireUser, asyncRoute(async (req, res) => {
   await withAccountLock(req.user.id, async () => {
     for (const g of await listGuideRows({ ownerId: req.user.id })) await removeGuide(g.id);
     await cleanupAccountRecovery(req.user.id);
-    deleteUser(req.user); // its ratings go with it (ON DELETE CASCADE)
+    await deleteRatings({ userId: req.user.id }); // before the account: if Supabase fails, the account stays and can try again
+    deleteUser(req.user);
   });
-  const who = req.user.id;
-  mirror('deleted the ratings of a deleted account', () => deleteRatingsCloud({ userId: who }));
   res.append('Set-Cookie', '__Host-bi_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0');
   console.log('account deleted');
   res.json({ ok: true });
 }));
 async function removeGuide(id) {
   await deleteProcessedGuide(id);
-  deleteRatingsOfGuide(id);
+  await deleteRatings({ guideId: id });
   deleteAsksOfGuide(id);
-  mirror(`deleted the ratings of guide ${id}`, () => deleteRatingsCloud({ guideId: id }));
   await cleanupGuideFiles(id);
 }
 async function cleanupGuideFiles(id) {
@@ -542,9 +544,18 @@ const ratingRoute = asyncRoute(async (req, res, next) => {
   req.guideRow = row;
   next();
 });
-app.get('/api/guides/:id/rating', requireUser, ratingRoute, (req, res) => {
-  res.json({ rating: ratingOf(req.params.id, req.user.id) });
-});
+// how the guide is rated (count and average) is shown to everyone who can open it, signed in or not; the person's own
+// rating only to them
+app.get('/api/guides/:id/rating', asyncRoute(async (req, res) => {
+  const id = req.params.id;
+  if (!/^[\w-]{1,64}$/.test(id)) return res.status(404).json({ error: 'Guide not found' });
+  const row = id === EXAMPLE_ID ? null : await getGuideRecord(id);
+  if (id !== EXAMPLE_ID && !canView(req.user, row)) return res.status(404).json({ error: 'Guide not found' });
+  if (teamLook(req.user, row)) noteAdminView(req.user.email, id, 'guide');
+  const [summary, rating] = await Promise.all([ratingSummaries([id]).then(m => m.get(id)),
+    req.user && rateable(req.user, id, row) ? ratingOf(id, req.user.id) : null]);
+  res.json({ summary, rating });
+}));
 app.put('/api/guides/:id/rating', requireUser, ratingRoute, asyncRoute(async (req, res) => {
   const { stars, comment = '' } = req.body || {};
   if (!Number.isInteger(stars) || stars < 1 || stars > 5) return res.status(400).json({ error: 'Choose 1 to 5 stars.' });
@@ -554,16 +565,17 @@ app.put('/api/guides/:id/rating', requireUser, ratingRoute, asyncRoute(async (re
   if (text.length > 500) return res.status(400).json({ error: 'Please keep the comment under 500 characters.' });
   if (!rates(req.user.id)) return res.status(429).json({ error: 'That is a lot of ratings in one hour. Try again later.' });
   const g = req.guideRow?.payload ?? JSON.parse(await readFile(path.join(EXAMPLE, 'bookcase.json'), 'utf8'));
-  const row = saveRating({ guideId: req.params.id, userId: req.user.id, stars, comment: text,
+  const rating = await saveRating({ guideId: req.params.id, userId: req.user.id, stars, comment: text,
     product: String(g.furniture || g.product || '').slice(0, 100) || null, company: g.company ? String(g.company).slice(0, 60) : null });
-  mirror(`saved a rating of guide ${row.guide_id}`, () => saveRatingCloud(row));
-  res.json({ rating: { stars: row.stars, comment: row.comment, updated: row.updated } });
+  const summary = (await ratingSummaries([req.params.id])).get(req.params.id);
+  res.json({ rating, summary });
 }));
 // all ratings combined, for admins: per guide (count, average, stars) and the newest comments, without who wrote them
-app.get('/api/ratings', requireUser, (req, res) => {
+app.get('/api/ratings', requireUser, asyncRoute(async (req, res) => {
   if (!isAdmin(req.user)) return res.status(404).json({ error: 'Not found' });
-  res.json({ guides: ratingSummary(), comments: ratingComments() });
-});
+  const [guides, comments] = await Promise.all([allRatingSummaries(), ratingComments()]);
+  res.json({ guides, comments });
+}));
 // the manual a guide was made from: the PDF, or page n as a picture
 app.get('/api/guides/:id/manual.pdf', manualViewable, (req, res) => {
   res.sendFile(path.join(PAGES, req.params.id, 'manual.pdf'), err => err && res.status(404).end());
@@ -592,7 +604,7 @@ app.get(/^\/(?!api\/).*/, (_req, res, next) => res.sendFile(path.join(dist, 'ind
 app.use((err, _req, res, _next) => {
   console.error('request failed:', err?.message);
   if (res.headersSent) return res.end();
-  if (err?.code === 'guide_storage') return res.status(503).json({ error: err.message });
+  if (err?.code === 'guide_storage' || err?.code === 'rating_storage') return res.status(503).json({ error: err.message });
   const s = err?.status && err.status < 500 ? err.status : 500;
   res.status(s).json({ error: s === 413 ? 'That is too large.' : s === 400 ? 'Bad request.' : 'Something went wrong.' });
 });

@@ -77,6 +77,8 @@ a.navlink { display: inline-flex; align-items: center; text-decoration: none }
 .mc-facts dd { display: flex; align-items: center; gap: 6px; margin: 0; font: 500 13px var(--f-mono); white-space: nowrap }
 .mc-facts dd > svg { flex: none; color: var(--muted) }
 .mc-people { display: inline-flex; align-items: center; gap: 2px; height: 16px }
+.mc-rate { margin: 6px 0 0; font: 500 12.5px var(--f-mono); color: var(--ink) }
+.mc-rate.none { color: var(--muted) }
 .mc-parts { margin: 10px 0 0; font: 500 12.5px var(--f-mono); color: var(--muted) }
 .mc-go { display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; font: 600 15px var(--f-head) }
 .mc-go .arr { transition: transform .2s var(--ease-out) }
