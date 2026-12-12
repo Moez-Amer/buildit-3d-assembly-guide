@@ -96,6 +96,8 @@ Reply with ONLY this JSON, no other text:
 
 export const ASK_PROMPT = (ctx, q) => `Someone is assembling flat-pack furniture and is stuck. Answer their question in 2 to 4 short, plain sentences. Be practical. If the answer depends on what the paper manual shows, say what to look for in the drawing. If it is a safety question, be cautious.
 
+If the question has nothing to do with this furniture or building it (for example the date, the weather, homework, code, general chat), begin your reply with the exact tag [OFF_TOPIC], then say in one short sentence that you can only help with this build. Questions about the parts, tools, the manual, missing or damaged pieces, safety, how long it takes, or using and caring for the finished piece are about the build. When in doubt, treat the question as about the build and answer it.
+
 Guide context:
 ${JSON.stringify(ctx)}
 

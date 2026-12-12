@@ -29,9 +29,10 @@ db.exec(`
   -- (27 Nov 2026): the team may look to find and fix mistakes, and this record shows who looked at what and when
   CREATE TABLE IF NOT EXISTS admin_views (admin TEXT NOT NULL, guide_id TEXT NOT NULL, what TEXT NOT NULL, day TEXT NOT NULL,
     first_at TEXT NOT NULL, PRIMARY KEY (admin, guide_id, what, day));
-  -- help-box questions asked per person and guide (12 Dec 2026): each guide allows ASK_PER_GUIDE questions per person
+  -- help-box questions asked per person and guide (12 Dec 2026): each guide allows ASK_PER_GUIDE questions per person;
+  -- off = how many of them were not about the build (the help box closes for that guide after ASK_OFF_TOPIC)
   CREATE TABLE IF NOT EXISTS asks (guide_id TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (guide_id, user_id));
+    n INTEGER NOT NULL DEFAULT 0, off INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (guide_id, user_id));
   -- all ratings combined, one row per guide: SELECT * FROM rating_summary
   CREATE VIEW IF NOT EXISTS rating_summary AS
     SELECT guide_id, MAX(product) AS product, MAX(company) AS company, COUNT(*) AS ratings, ROUND(AVG(stars), 2) AS average,
@@ -42,6 +43,8 @@ db.exec(`
 // columns added later (24 Nov 2026): the name and article number a library guide is listed under
 const guideCols = new Set(db.prepare('PRAGMA table_info(guides)').all().map(c => c.name));
 for (const c of ['title', 'article']) if (!guideCols.has(c)) db.exec(`ALTER TABLE guides ADD COLUMN ${c} TEXT`);
+// added the same day as the table (12 Dec 2026): a copy made before that has no off column
+if (!db.prepare('PRAGMA table_info(asks)').all().some(c => c.name === 'off')) db.exec('ALTER TABLE asks ADD COLUMN off INTEGER NOT NULL DEFAULT 0');
 
 export const hash = s => createHash('sha256').update(s).digest('hex');
 export const newSecret = () => randomBytes(32).toString('base64url');
@@ -130,6 +133,12 @@ export const takeAsk = (guideId, userId, max) => !!db.prepare(`INSERT INTO asks 
   ON CONFLICT (guide_id, user_id) DO UPDATE SET n = n + 1 WHERE n < ? RETURNING n`).get(guideId, userId, max);
 /** Gives a question back when it got no answer (the AI call failed). */
 export const giveBackAsk = (guideId, userId) => db.prepare('UPDATE asks SET n = n - 1 WHERE guide_id = ? AND user_id = ? AND n > 0').run(guideId, userId);
+/** How many questions for this guide were not about the build. */
+export const offTopicCount = (guideId, userId) =>
+  db.prepare('SELECT off FROM asks WHERE guide_id = ? AND user_id = ?').get(guideId, userId)?.off ?? 0;
+/** Counts one question that was not about the build; returns the new count. */
+export const noteOffTopic = (guideId, userId) =>
+  db.prepare('UPDATE asks SET off = off + 1 WHERE guide_id = ? AND user_id = ? RETURNING off').get(guideId, userId)?.off ?? 0;
 export const deleteAsksOfGuide = guideId => db.prepare('DELETE FROM asks WHERE guide_id = ?').run(guideId);
 
 /* ---------- ratings ---------- */
