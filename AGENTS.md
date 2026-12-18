@@ -230,7 +230,11 @@ Millimetres. World axes: x = left→right, y = up from the floor, z = back(0)→
   "HEMNES chest of 8 drawers"), `summary`, `people`, `time_minutes`, `tools`. company/furniture added 27 Nov 2026 (older guides: null).
 - `parts`: `{ "A": {name, qty, kind:"panel", size_mm:[x,y,z], look}, "101": {name, qty, kind:"dowel", look} }`
 - `panels`: one per physical board: `{key, part, pos:[centre], rot:[deg], step}`. `step` = when it reaches its final place.
-- `hardware`: one per physical piece: `{part, panel, at:[point on panel surface, panel coords], dir:"+x".."-z", step, turn_step?, roll?}`
+- `hardware`: one per physical piece: `{part, panel, at:[point on panel surface, panel coords], dir:"+x".."-z", step, turn_step?, roll?, measure?}`
+  `measure: [{edge:"+z", mm:37}]` (14 Dec 2026) = a distance the manual prints from the board's edge to `at`. It wins over the
+  estimate: normalizeGuide moves the piece there (a fitting takes its own screws along). The build screen draws it as a
+  black dimension line with the number, in the step the piece goes in; "Sizes" button (key M, only on steps that have one)
+  turns it off. Screws on a shaped fitting sit on the fitting, not under it (Viewer.js).
 - `holes`: extra pre-drilled holes `{panel, face, at, d}` (hardware holes are added automatically)
 - `steps`: `{title, text, need:[[id, qty]], tip, warn, confidence, page}`. Step 0 (parts check) is implicit.
 - `scene.wall_step`: shows a wall from that step (wall-fixing)

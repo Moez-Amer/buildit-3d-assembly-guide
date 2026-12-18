@@ -36,7 +36,12 @@
 //             into = panels this one really goes inside (a pole in a socket, a shaft in a hub): their overlap is meant.
 //             step = the step where the board goes into its final place. Before that it lies on the floor.
 //   hardware: [{ key?, part, panel, at:[x,y,z] (point on the panel surface, panel coordinates),
-//                dir:"+x"|"-x"|"+y"|"-y"|"+z"|"-z" (which way the hole faces), step, turn_step?, roll? }]
+//                dir:"+x"|"-x"|"+y"|"-y"|"+z"|"-z" (which way the hole faces), step, turn_step?, roll?,
+//                measure?:[{ edge:"+x".."-z", mm }] }]
+//             measure = a distance the manual PRINTS for placing this piece ("37 mm" from the front edge): mm from the
+//             board's edge on that side to "at", along that axis (never the axis of dir). Plain boards only. It wins
+//             over the estimated "at": normalizeGuide moves the piece there, and a fitting takes its own screws along.
+//             The build screen draws it as a dimension line ("Sizes").
 //   holes:    [{ panel, face, at:[x,y,z], d }]   extra pre-drilled holes (hardware holes are added automatically)
 //   groups:   [{ key, panels:[keys], until, rot:[deg,deg,deg], pos?:[x,y,z] }]   boards the manual builds together in another
 //             position (a side frame lying flat, a carcass on its back): from each board's step until "until" they are
@@ -298,10 +303,12 @@ export function normalizeGuide(raw) {
       key: uniq(str(h.key, `${h.panel}-${h.part}-${i}`)), part: str(h.part), panel: str(h.panel), at: local(str(h.panel), vec(h.at)),
       dir: DIRS.includes(h.dir) ? h.dir : '+y', step: clampInt(h.step, 1, N, 1),
       turn_step: h.turn_step != null ? clampInt(h.turn_step, 1, N, 1) : null, roll: num(h.roll, 0),
+      ...(normMeasure(h.measure, h.dir) ? { measure: normMeasure(h.measure, h.dir) } : {}),
       // a cam lock without "at" is placed where its cam screw ends (see placeAutoLocks)
       ...(parts[h.part].kind === 'cam_lock' && (h.auto || !Array.isArray(h.at)) ? { auto: true } : {})
     }));
   placeAutoLocks(panels, hardware, parts);
+  applyMeasures(panels, hardware, parts);
   hardware.forEach(h => delete h.auto); // placed now; a stored guide keeps the result
   // the same piece listed twice (a row plus single entries for its ends): keep one
   for (let i = hardware.length - 1; i >= 0; i--) {
@@ -380,7 +387,44 @@ function expandRow(h) {
   const n = clampInt(h.n, 1, 60, 1);
   if (n < 2 || !Array.isArray(h.to) || !Array.isArray(h.at)) return [h];
   const a = vec(h.at), b = vec(h.to);
-  return Array.from({ length: n }, (_, i) => { const { n: _n, to: _t, key: _k, ...rest } = h; return { ...rest, at: a.map((v, k) => v + ((b[k] - v) * i) / (n - 1)) }; });
+  // a printed distance belongs to the first piece of the row only (the others follow from the spacing)
+  return Array.from({ length: n }, (_, i) => { const { n: _n, to: _t, key: _k, measure, ...rest } = h; return { ...rest, ...(i === 0 && measure ? { measure } : {}), at: a.map((v, k) => v + ((b[k] - v) * i) / (n - 1)) }; });
+}
+
+// ---- printed distances: "37 mm" from an edge of the board to a fitting
+function normMeasure(m, dir) {
+  if (!Array.isArray(m)) return null;
+  const dAxis = DIRS.includes(dir) ? dir[1] : 'y', seen = new Set();
+  const out = m.filter(x => x && DIRS.includes(x.edge) && x.edge[1] !== dAxis && Number(x.mm) > 0 && Number(x.mm) <= 3000 && !seen.has(x.edge[1]) && seen.add(x.edge[1]))
+    .slice(0, 2).map(x => ({ edge: x.edge, mm: Math.round(Number(x.mm) * 10) / 10 }));
+  return out.length ? out : null;
+}
+/**
+ * A printed distance wins over the estimated spot: the piece is moved so that it is exactly mm from that edge. A fitting
+ * (a part with its own shape, or a bracket) takes the screws that hold it along: pieces on the same board, side and step
+ * close to its old spot. A distance that does not fit on the board, or a board with a shape, is dropped.
+ */
+function applyMeasures(panels, hardware, parts) {
+  const byKey = Object.fromEntries(panels.map(p => [p.key, p]));
+  for (const h of hardware) {
+    if (!h.measure) continue;
+    const part = parts[byKey[h.panel].part], size = part.size_mm;
+    if (part.shape || !size) { delete h.measure; continue; }
+    const fitting = !!parts[h.part].shape || parts[h.part].kind === 'bracket';
+    h.measure = h.measure.filter(m => {
+      const i = 'xyz'.indexOf(m.edge[1]), half = size[i] / 2;
+      if (m.mm > size[i]) return false;
+      const target = m.edge[0] === '+' ? half - m.mm : m.mm - half, delta = target - h.at[i];
+      if (Math.abs(delta) < 0.05) return true;
+      const old = h.at.slice();
+      if (fitting) for (const o of hardware) {
+        if (o !== h && !o.measure && o.panel === h.panel && o.dir === h.dir && o.step === h.step && Math.hypot(...o.at.map((v, k) => v - old[k])) < 60) o.at[i] += delta;
+      }
+      h.at[i] = target;
+      return true;
+    });
+    if (!h.measure.length) delete h.measure;
+  }
 }
 
 const UNIT = { '+x': [1, 0, 0], '-x': [-1, 0, 0], '+y': [0, 1, 0], '-y': [0, -1, 0], '+z': [0, 0, 1], '-z': [0, 0, -1] };

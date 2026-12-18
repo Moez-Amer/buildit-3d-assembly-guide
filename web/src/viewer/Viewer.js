@@ -16,8 +16,9 @@ const headHeight = p => p.kind === 'allen_bolt' ? (p.d_mm || 6) : p.kind === 'bo
 const UP_ROT = { '+y': [0, 0, 0], '-y': [PI, 0, 0], '+x': [0, 0, PI / 2], '-x': [0, 0, -PI / 2], '+z': [-PI / 2, 0, 0], '-z': [PI / 2, 0, 0] };
 
 export class Viewer {
-  constructor(canvas, labelsEl, { colors, reducedMotion = false } = {}) {
+  constructor(canvas, labelsEl, { colors, reducedMotion = false, sizes = false } = {}) {
     this.canvas = canvas; this.labelsEl = labelsEl; this.colors = colors; this.RM = reducedMotion;
+    this.showSizes = sizes; // printed distances as dimension lines (build screen only)
     this.cur = 0; this.detail = true; this.showLabels = true; this.objs = []; this.byKey = {}; this.t0 = 0;
     this.animationPaused = false;
     this.pausedAt = 0;
@@ -264,6 +265,24 @@ export class Viewer {
         kfs: [{ s: h.step, P: Pp, Q, fromP: from }], turnStep: h.turn_step });
       o.outDir = dirVec(h.dir);
     }
+    // printed distances ("37 mm" from the front edge): a dimension line on the board, drawn in the step the piece goes in
+    this.dims = [];
+    for (const h of guide.hardware) {
+      if (!h.measure || shapedOf[h.panel]) continue;
+      const size = sizeOf[h.panel], dAx = 'xyz'.indexOf(h.dir[1]), out = dirVec(h.dir);
+      const at = new THREE.Vector3(...atOf(h)).addScaledVector(out, 0.5);
+      const fit = fittings.find(f => f.h === h), box = fit && new THREE.Box3().setFromObject(fit.g);
+      for (const m of h.measure) {
+        const i = 'xyz'.indexOf(m.edge[1]), k = 3 - i - dAx;
+        const edge = at.clone(); edge.setComponent(i, (m.edge[0] === '+' ? 1 : -1) * size[i] / 2);
+        // the line runs beside the piece, not under it: past the fitting's side, on the side of the board with more room
+        const c = at.getComponent(k), half = size[k] / 2, side = half - c >= c + half ? 1 : -1;
+        const clear = box ? (side > 0 ? box.max.getComponent(k) - c : c - box.min.getComponent(k)) : 3;
+        const off = Math.max(0, Math.min(clear + 14, side > 0 ? half - c - 2 : c + half - 2));
+        const shift = new THREE.Vector3().setComponent(k, side * off);
+        this.dims.push({ step: h.step, key: h.key, panel: h.panel, mm: m.mm, at, a: edge.clone().add(shift), b: at.clone().add(shift), out });
+      }
+    }
     // wall for the "fix to wall" step
     if (guide.scene.wall_step) {
       const wall = new THREE.Mesh(new THREE.PlaneGeometry(fb.max.x - fb.min.x + 1200, Math.max(1600, fb.max.y + 600)),
@@ -485,7 +504,7 @@ export class Viewer {
       this.applyZoom(step, z.x, z.y); z.f /= step;
       if (z.f === 1 || Math.abs(Math.log(z.f)) < 1e-4) this.zoomGoal = null;
     }
-    this.ctrl.update(); this.R.render(this.S, this.cam); this.placeLabels();
+    this.ctrl.update(); this.R.render(this.S, this.cam); this.placeLabels(); this.placeDims();
   }
 
   /* ---------- controls ---------- */
@@ -519,6 +538,9 @@ export class Viewer {
     return this.animationPaused;
   }
   setLabels(v) { this.showLabels = v; this.buildLabels(); }
+  /** Does the current step have printed distances to show? */
+  hasSizes() { return !this.finished && this.cur > 0 && !!this.dims?.some(d => d.step === this.cur); }
+  setSizes(v) { this.showSizes = v; this.buildLabels(); }
   flashPart(part) { this.flash = { part, until: performance.now() + 1800 }; }
   isVisible(part) { return this.objs.some(o => o.part === part && o.group.visible); }
   setColors(colors) {
@@ -589,6 +611,7 @@ export class Viewer {
   /* ---------- labels ---------- */
   buildLabels() {
     this.labelsEl.innerHTML = ''; this.labelEls = [];
+    this.buildDims();
     if (!this.showLabels || !this.plan || this.finished) return;
     for (const l of this.plan[this.cur].labels) {
       const el = document.createElement('div');
@@ -623,6 +646,61 @@ export class Viewer {
       }
       const dx = Math.min(0, w - 4 - (L.x + L.w / 2)) || Math.max(0, 4 - (L.x - L.w / 2));
       L.el.style.left = L.x + 'px'; L.el.style.top = L.y + 'px'; L.el.style.setProperty('--lift', lift + 'px'); L.el.style.setProperty('--dx', dx + 'px');
+    }
+  }
+
+  /* ---------- printed distances ---------- */
+  // Drawn over the 3D view like a manual's dimension: a black line with an arrow at each end between the board's edge
+  // and the piece, short end marks across it, a thin mark from the piece to the line, and the printed number.
+  buildDims() {
+    this.dimEls?.forEach(d => { d.g.remove(); d.tag.remove(); }); this.dimEls = [];
+    const list = this.showSizes && this.plan && !this.finished ? (this.dims || []).filter(d => d.step === this.cur) : [];
+    if (!list.length) { if (this.dimSvg) this.dimSvg.hidden = true; return; }
+    const NS = 'http://www.w3.org/2000/svg', el = (n, a = {}, p) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); p?.append(e); return e; };
+    if (!this.dimSvg) {
+      this.dimSvg = el('svg', { class: 'dims', 'aria-hidden': 'true' });
+      const defs = el('defs', {}, this.dimSvg);
+      const mk = el('marker', { id: 'dim-arrow', viewBox: '0 0 10 10', refX: '10', refY: '5', markerWidth: '9', markerHeight: '9', markerUnits: 'userSpaceOnUse', orient: 'auto-start-reverse' }, defs);
+      el('path', { d: 'M0 1.2L10 5L0 8.8z', fill: 'currentColor' }, mk);
+      this.labelsEl.before(this.dimSvg);
+    }
+    this.dimSvg.hidden = false;
+    for (const d of list) {
+      const g = el('g', {}, this.dimSvg);
+      const halo = el('path', { class: 'dim-halo' }, g), ticks = el('path', { class: 'dim-tick' }, g);
+      const line = el('line', { class: 'dim-line', 'marker-start': 'url(#dim-arrow)', 'marker-end': 'url(#dim-arrow)' }, g);
+      const tag = document.createElement('div'); tag.className = 'dim-lab'; tag.textContent = `${d.mm} mm`;
+      this.labelsEl.append(tag);
+      this.dimEls.push({ d, g, halo, ticks, line, tag });
+    }
+  }
+  placeDims() {
+    if (!this.dimEls?.length) return;
+    const w = this.canvas.clientWidth, h = this.canvas.clientHeight, v = new THREE.Vector3();
+    const px = (p, M) => { v.copy(p).applyMatrix4(M).project(this.cam); return v.z > 1 ? null : [((v.x + 1) / 2) * w, ((1 - v.y) / 2) * h]; };
+    for (const D of this.dimEls) {
+      const { d } = D, P = this.byKey[d.panel], H = this.byKey[d.key];
+      const M = P?.group.matrixWorld;
+      // only on a face the camera sees: a catch under the board has its distance drawn when the view turns to it
+      const face = M && v.copy(d.out).transformDirection(M).dot(this.cam.position.clone().sub(new THREE.Vector3().copy(d.at).applyMatrix4(M))) > 0;
+      const show = P?.group.visible && H?.group.visible && face;
+      const a = show && px(d.a, M), b = show && px(d.b, M), at = show && px(d.at, M);
+      const len = a && b ? Math.hypot(b[0] - a[0], b[1] - a[1]) : 0;
+      if (!a || !b || !at || len < 14) { D.g.style.display = 'none'; D.tag.hidden = true; continue; }
+      D.g.style.display = ''; D.tag.hidden = false;
+      const ux = (b[0] - a[0]) / len, uy = (b[1] - a[1]) / len, nx = -uy * 7, ny = ux * 7;
+      const f = n => n.toFixed(1);
+      // end marks across the line at both ends, and the mark from the piece to the line (if the line runs beside it)
+      const tick = ([x, y]) => `M${f(x - nx)} ${f(y - ny)}L${f(x + nx)} ${f(y + ny)}`;
+      const lead = Math.hypot(b[0] - at[0], b[1] - at[1]) > 3 ? `M${f(at[0])} ${f(at[1])}L${f(b[0] + (b[0] - at[0]) * 0.15)} ${f(b[1] + (b[1] - at[1]) * 0.15)}` : '';
+      const path = tick(a) + tick(b) + lead;
+      D.ticks.setAttribute('d', path);
+      D.halo.setAttribute('d', path + `M${f(a[0])} ${f(a[1])}L${f(b[0])} ${f(b[1])}`);
+      Object.entries({ x1: a[0], y1: a[1], x2: b[0], y2: b[1] }).forEach(([k, n]) => D.line.setAttribute(k, f(n)));
+      // the number on the middle of the line; beside it when the line is too short to hold it
+      const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, wide = len > (D.tw ||= D.tag.offsetWidth) + 34;
+      const off = wide ? 0 : ux > 0 ? -20 : 20; // beside it, on the upper side of the line
+      D.tag.style.left = f(mx - uy * off) + 'px'; D.tag.style.top = f(my + ux * off) + 'px';
     }
   }
 

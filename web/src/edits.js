@@ -1,7 +1,7 @@
 // Small changes to a guide, so a repair can send only what changes instead of the whole guide again.
 // Shape: { "edits": [ ... ] }, each edit one of
 //   { "panel": "B1", "set": { "pos": [..], "rot": [..], "step": 3, "into": [..], "part": "B", "attach": {..} } }
-//   { "hardware": "B1-S100-0", "set": { "panel": "G1", "at": [..], "dir": "-y", "step": 5, "turn_step": 6, "roll": 0, "part": "S100" } }
+//   { "hardware": "B1-S100-0", "set": { "panel": "G1", "at": [..], "dir": "-y", "step": 5, "turn_step": 6, "roll": 0, "part": "S100", "measure": [..] } }
 //   { "part": "C", "set": { "name", "qty", "kind", "size_mm", "shape", "look", "len_mm", "d_mm", "material", "color" } }
 //   { "step": 4, "set": { "title", "text", "need", "tip", "warn", "confidence", "page" } }      (steps count from 1)
 //   { "group": "frame", "set": { "panels", "until", "rot", "pos" } }
@@ -13,7 +13,7 @@ import { normalizeGuide } from './guide.js';
 
 const FIELDS = {
   panel: ['part', 'pos', 'rot', 'step', 'into', 'attach'],
-  hardware: ['part', 'panel', 'at', 'dir', 'step', 'turn_step', 'roll'],
+  hardware: ['part', 'panel', 'at', 'dir', 'step', 'turn_step', 'roll', 'measure'],
   part: ['name', 'qty', 'kind', 'size_mm', 'shape', 'look', 'finish', 'len_mm', 'd_mm', 'material', 'color', 'in_box', 'fitting'],
   step: ['title', 'text', 'need', 'tip', 'warn', 'confidence', 'page'],
   group: ['panels', 'until', 'rot', 'pos'],

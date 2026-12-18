@@ -40,7 +40,7 @@ export function openGuide(g) {
   try { ticks = new Set(JSON.parse(store.get('bi-ticks-' + g.id) || '[]')); } catch { ticks = new Set(); }
   try { issues = checkGuide(g).filter(i => i.level !== 'info'); } catch (e) { issues = []; console.warn('Guide check failed', e); }
   if (!viewer) {
-    viewer = new Viewer($('stage'), $('labels'), { colors: colors(), reducedMotion: RM });
+    viewer = new Viewer($('stage'), $('labels'), { colors: colors(), reducedMotion: RM, sizes: $('b-sizes').getAttribute('aria-pressed') === 'true' });
     if (import.meta.env.DEV) window.builditViewer = viewer; // for the performance and screenshot tests
     viewer.onPick = part => (part ? showInfo(part) : ($('info').hidden = true));
     viewer.onMove = () => { viewer.ctrl.autoRotate = false; $('z-fit').classList.add('moved'); };
@@ -250,6 +250,7 @@ function render() {
   $('b-pause').hidden = done || cur === 0 || RM; // with reduced motion there is no animation to pause
   $('ask').hidden = done;
   $('b-zoom').hidden = done || !viewer.hasDetail(); $('b-zoom').setAttribute('aria-pressed', 'true');
+  $('b-sizes').hidden = !viewer.hasSizes();
   markBench(s);
   if (guide.id && !done) { store.set('bw-step-' + guide.id, cur); if (cur > 0) store.set('bw-last-' + guide.id, cur); }
 }
@@ -331,6 +332,7 @@ $('tabs').onclick = e => {
 
 /* ---------- 3D view controls ---------- */
 $('b-labels').onclick = () => { const v = $('b-labels').getAttribute('aria-pressed') !== 'true'; $('b-labels').setAttribute('aria-pressed', v); viewer.setLabels(v); };
+$('b-sizes').onclick = () => { const v = $('b-sizes').getAttribute('aria-pressed') !== 'true'; $('b-sizes').setAttribute('aria-pressed', v); viewer.setSizes(v); };
 function updatePauseButton() {
   const paused = viewer.animationPaused;
   const btn = $('b-pause');
@@ -363,7 +365,7 @@ const COACH = TOUCH
 const HELP = TOUCH
   ? [['Drag', 'Turn the view'], ['Pinch', 'Zoom in or out'], ['Two-finger drag', 'Move the view'], ['Double-tap', 'Turn around that point'], ['Tap a part', 'See its letter and name']]
   : [['Drag', 'Turn the view'], ['Scroll or pinch', 'Zoom toward the pointer'], ['Right-drag, <kbd>Shift</kbd>-drag', 'Move the view'], ['Double-click', 'Turn around that point'],
-     ['<kbd>+</kbd><kbd>−</kbd>', 'Zoom in or out'], ['<kbd>0</kbd>', "Back to the step's view"], ['<kbd>R</kbd>', 'Replay the step'], ['<kbd>P</kbd>', 'Pause or resume the animation'], ['<kbd>L</kbd>', 'Labels on or off'], ['<kbd>←</kbd><kbd>→</kbd>', 'Previous or next step']];
+     ['<kbd>+</kbd><kbd>−</kbd>', 'Zoom in or out'], ['<kbd>0</kbd>', "Back to the step's view"], ['<kbd>R</kbd>', 'Replay the step'], ['<kbd>P</kbd>', 'Pause or resume the animation'], ['<kbd>L</kbd>', 'Labels on or off'], ['<kbd>M</kbd>', 'Sizes from the manual on or off'], ['<kbd>←</kbd><kbd>→</kbd>', 'Previous or next step']];
 $('coach-list').innerHTML = COACH.map(t => `<li>${t}</li>`).join('');
 $('help-list').innerHTML = HELP.map(([k, v]) => `<li><span>${k}</span><span>${v}</span></li>`).join('');
 function showCoach() { $('hint').hidden = store.get('bi-coach') === '1'; }
@@ -389,6 +391,7 @@ addEventListener('keydown', e => {
     updatePauseButton();
   }
   else if (k === 'l' || k === 'L') $('b-labels').click();
+  else if ((k === 'm' || k === 'M') && !$('b-sizes').hidden) $('b-sizes').click();
   else return;
   e.preventDefault();
 });
