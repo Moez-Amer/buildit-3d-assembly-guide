@@ -226,15 +226,34 @@ export class Viewer {
     // one model per part, copied for every piece: the copies share their geometry, so hundreds of screws stay light
     const models = {};
     const modelOf = part => { const t = models[part] ||= makeHardware(P[part].kind, this.M, { len: P[part].len_mm, d: P[part].d_mm }, P[part]); return { group: t.group.clone(true), spinnable: t.spinnable }; };
+    const quatOf = h => dirQuat(h.dir).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), (h.roll * PI) / 180));
+    // fittings with a form of their own (catches, hinge plates, runners, brackets): a screw that holds one goes through
+    // its hole, so its head sits on the fitting, not on the board under it, where the fitting would hide it
+    const fittings = guide.hardware.filter(h => P[h.part].shape || P[h.part].kind === 'bracket').map(h => {
+      const g = modelOf(h.part).group; g.position.set(...atOf(h)); g.quaternion.copy(quatOf(h)); g.updateMatrixWorld(true);
+      return { h, g, at: atOf(h) };
+    });
+    const ray = new THREE.Raycaster();
+    const onFitting = (h, at) => {
+      const out = dirVec(h.dir); let lift = 0;
+      for (const f of fittings) {
+        if (f.h === h || f.h.panel !== h.panel || f.h.dir !== h.dir || Math.hypot(...f.at.map((v, i) => v - at[i])) > 400) continue;
+        ray.set(new THREE.Vector3(...at).addScaledVector(out, 200), out.clone().negate());
+        const hit = ray.intersectObject(f.g, true).find(x => x.object.isMesh);
+        if (hit && hit.distance < 200 && 200 - hit.distance < 80) lift = Math.max(lift, 200 - hit.distance);
+      }
+      return lift;
+    };
     for (const h of guide.hardware) {
       const part = P[h.part], kind = part.kind, at = atOf(h);
-      const Q = dirQuat(h.dir).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), (h.roll * PI) / 180));
+      const Q = quatOf(h);
       const Pp = new THREE.Vector3(...at);
       const sameSpot = x => x.panel === h.panel && x.dir === h.dir && Math.hypot(...atOf(x).map((v, i) => v - at[i])) < 3;
       if (['screw', 'bolt', 'allen_bolt', 'cap'].includes(kind)) {
         const w = washers.find(sameSpot);
         if (w) Pp.add(dirVec(h.dir).multiplyScalar(washerThick(P[w.part].d_mm || 12)));
       }
+      if (['screw', 'bolt', 'allen_bolt', 'nail'].includes(kind) && !part.shape) Pp.addScaledVector(dirVec(h.dir), onFitting(h, at));
       if (kind === 'cap') {
         // a cover cap sits on the head of the bolt or screw in the same hole, not inside it
         const b = guide.hardware.find(x => x !== h && ['screw', 'bolt', 'allen_bolt'].includes(P[x.part].kind) && sameSpot(x));
