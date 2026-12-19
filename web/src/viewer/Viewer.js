@@ -43,7 +43,9 @@ export class Viewer {
     // pinch zooms toward the point under the pointer; two fingers on a touch screen pinch and move; double-click centres.
     const C = this.ctrl = new OrbitControls(this.cam, canvas);
     C.enableDamping = true; C.dampingFactor = 0.12; C.rotateSpeed = 0.85; C.panSpeed = 1;
-    C.maxPolarAngle = PI * 0.56; C.minDistance = 0.05; C.maxDistance = 8;
+    // the camera may go under the piece to see screws put in from below; the floor only draws shadows and is not
+    // drawn from underneath, so it never hides anything
+    C.maxPolarAngle = PI * 0.92; C.minDistance = 0.05; C.maxDistance = 8;
     C.enableZoom = false; // our own zoom below: toward the pointer and smooth on mice and trackpads alike
     C.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
     C.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
