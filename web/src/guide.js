@@ -48,7 +48,8 @@
 //             shown as one group turned by rot and lying on the floor (pos = where its centre goes, default: under its final
 //             place); at "until" the group goes to its final place. A board can be in several groups, one after another.
 //   manual:   { pdf: true } or { images: n }   the manual pages stored with the guide (server/data/pages/<id>/)
-//   steps:    [{ title, text, tip?, warn?, need:[[partId, qty]], confidence?, page? }]   (step 1 = steps[0])
+//   steps:    [{ title, text, tip?, warn?, need:[[partId, qty]], tools?: [names from the top-level tools, or a packed
+//              tool's part id], confidence?, page? }]   (step 1 = steps[0]; without "tools" the build screen works them out)
 
 export const PANEL = 'panel';
 export const HW_KINDS = ['dowel', 'cam_screw', 'cam_lock', 'nail', 'shelf_pin', 'screw', 'bolt', 'allen_bolt', 'washer', 'nut', 'bracket', 'knob', 'foot', 'cap', 'other'];
@@ -233,6 +234,8 @@ export function normalizeGuide(raw) {
     need: (Array.isArray(s.need) ? s.need : Array.isArray(s.parts) ? s.parts.map(p => [p.id, p.qty]) : [])
       .map(n => (Array.isArray(n) ? [str(n[0]), clampInt(n[1], 0, 999, 1)] : [str(n?.id), clampInt(n?.qty, 0, 999, 1)]))
       .filter(n => n[0]),
+    // the tools the manual shows in this step (left out: the build screen works them out from the fittings)
+    ...(Array.isArray(s.tools) ? { tools: s.tools.map(t => str(t).trim().slice(0, 80)).filter(Boolean).slice(0, 6) } : {}),
     confidence: ['high', 'medium', 'low'].includes(s.confidence) ? s.confidence : 'medium',
     page: s.page ?? s.manual_page ?? null
   }));

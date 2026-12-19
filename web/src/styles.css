@@ -277,6 +277,15 @@ body[data-view="build"] header.top, body[data-view="build"] .foot { display: non
 .npart .nm b { display: block; font: 600 15px var(--f-head); overflow-wrap: anywhere }
 .npart .nm small { color: var(--muted); font: 500 12px var(--f-mono) }
 .npart .q { font: 700 17px var(--f-mono); font-variant-numeric: tabular-nums }
+/* tools: a line drawing where a part has its picture; in a step, one line of the tools it takes */
+.tico { width: 48px; height: 48px; display: grid; place-items: center; background: var(--stock); border-radius: 4px; color: var(--ink) }
+.npart.tool.plain { grid-template-columns: 48px minmax(0, 1fr); cursor: default }
+.npart.tool.plain:hover { background: none }
+.npart.tool .nm small { font: 400 13px var(--f-body) }
+.tuse { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+.tuse-h { font: 700 12px var(--f-head); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-right: 2px }
+.tchip { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 5px 11px 5px 8px; border-radius: 4px; background: var(--stock); font: 600 14px/1.2 var(--f-head) }
+.tchip code { font: 700 12px/1 var(--f-mono); border: 1.5px solid var(--ink); border-radius: 3px; padding: 2px 4px }
 /* parts check rows: the row finds the part in 3D, the box on the right ticks it off */
 .prow { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-flow: column; grid-auto-columns: auto; align-items: center; gap: 4px; border-bottom: 1.5px dashed var(--perf) }
 .prow .npart { border-bottom: 0 }

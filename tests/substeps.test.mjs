@@ -18,7 +18,7 @@ const guide = { parts };
 const hw = (key, part, parent, dir, on) => ({ key, part, parent, parentPart: { S1: '1', R1: '9', R2: '9', F1: 'T2' }[parent], dir, on });
 
 test('a step with fittings of four kinds on one board becomes four sub-steps in a sensible order', () => {
-  const step = { need: [['1', 1], ['A0', 4], ['C7', 2], ['C2', 2], ['D21', 8], ['N2', 2]] };
+  const step = { text: 'Screw in 2 cam screws, press in 2 cam locks and tap 4 dowels into the edge holes.', need: [['1', 1], ['A0', 4], ['C7', 2], ['C2', 2], ['D21', 8], ['N2', 2]] };
   const hardware = [
     ...['+z', '+z', '-z', '-z'].map((d, i) => hw(`a${i}`, 'A0', 'S1', d)),
     hw('r0', 'N2', 'S1', '+x'), hw('r1', 'N2', 'S1', '+x'),
@@ -54,7 +54,7 @@ test('boards go in before the cam locks are tightened, and dowels before the boa
     turning: [0, 1, 2, 3].map(i => ({ key: `l${i}`, part: 'C7' })),
   });
   assert.deepEqual(subs.map(u => u.title), [
-    'Tap 2 wooden dowels into the edges of both boards 9',
+    'Push 2 wooden dowels into the edges of both boards 9', // the manual does not tap them in
     'Put boards 1 and 9 in place',
     'Tighten 4 cam locks: half a turn clockwise',
   ]);

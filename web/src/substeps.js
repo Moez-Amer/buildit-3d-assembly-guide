@@ -74,7 +74,7 @@ export function splitStep(guide, step, items) {
   if (all.length < 2 || (all.length < MIN_UNITS && pieces < MIN_PIECES)) return whole;
 
   const out = all.map(u => ({ boards: u.boards.map(b => b.key), hardware: u.hardware.map(h => h.key), turning: u.turning.map(t => t.key),
-    ...words(guide, u), need: needOf(P, u, needAt) }));
+    ...words(guide, u, step), need: needOf(P, u, needAt) }));
   // parts the step asks for that no sub-step places (the board being worked on, a tool): shown with the first one
   const shown = new Set(out.flatMap(u => u.need.map(([id]) => id)));
   const rest = (step?.need || []).filter(([id, n]) => !shown.has(id) && n > 0 && P[id] && inBox(P[id]));
@@ -114,7 +114,7 @@ function faceOf(P, h) {
   return 'xyz'.indexOf(h.dir[1]) === thin ? 'face' : 'edge';
 }
 
-function words(guide, u) {
+function words(guide, u, step) {
   const P = guide.parts;
   if (u.type === 'turn') {
     const id = u.turning[0].part, n = u.turning.length;
@@ -142,7 +142,9 @@ function words(guide, u) {
   const withs = [...new Set(extra.map(h => h.part))].map(id => { const m = extra.filter(h => h.part === id).length; return `${m} ${nounOf(P[id], m, id)}`; });
   const withText = withs.length ? ` with ${list(withs)}` : '';
   if (u.type === 'fit') return { title: `Fit ${n} ${noun}${withText}`, short: nounOf(part, 2, u.part) };
-  const [verb, prep] = VERB[part.kind] || ['Fit', 'to'];
+  let [verb, prep] = VERB[part.kind] || ['Fit', 'to'];
+  // dowels are tapped in where the manual says so (with a hammer), else pushed in by hand
+  if (part.kind === 'dowel' && !/\btap(s|ped|ping)?\b|hammer/i.test(`${step?.title || ''} ${step?.text || ''} ${step?.tip || ''}`)) verb = 'Push';
   const where = placesOf(P, main.map(h => ({ key: h.parent, part: h.parentPart })));
   let place = where.text;
   if (prep === 'into' && where.plain) {

@@ -233,7 +233,16 @@ HTTPS is required for getUserMedia (live camera) on phones.
   cam locks. Each has its own animation, close-up, tags and parts list; its title is made in code from the guide ("Press 2 cam locks
   into the face of board 1"), never by the AI. Panel: step title, "2 of 4" bar, the sub-step, "Then …", the manual's text; the
   Next button names the next sub-step; ← → and Back go through sub-steps. Viewer option `split` is on for the build screen only
-  (landing, render page and xcheck show whole steps).
+  (landing, render page and xcheck show whole steps). Dowels are "Push" unless the step's words tap them in.
+  Tools (19 Dec 2026, `web/src/tools.js`): the parts check starts with the manual's tools to tick off (guide `tools`; a tool packed
+  in the box as a part, such as an Allen key, comes first with its number and replaces the "(supplied, K)" line). Every step and
+  sub-step shows a "Tools" line. A step's own `tools` (the prompt asks for the manual's tool pictures per step) wins; without it
+  they are worked out, naming only tools the manual lists: Allen bolt → Allen key, screw → screwdriver (Phillips first), cam locks
+  turned → screwdriver, nail → hammer, dowels → hammer only where the manual taps them in, cam screws only when the part's
+  name/look says cross head or hex socket ("by hand" in the step: none), plus tools the step's words name (not "do not use a drill")
+  and the drill at `scene.wall_step`. Lines to the holes: every small piece new in the sub-step gets a dashed line from its hole
+  straight out, as a paper manual draws it (Viewer option `paths`, build screen only; 3D lines on the piece's board, so boards in
+  front hide them; the Labels button hides them too). Close-ups look at the holes at 35°, so the lines do not shrink to dots.
 
 ## Guide format (summary; full spec in web/src/guide.js)
 Millimetres. World axes: x = left→right, y = up from the floor, z = back(0)→front, finished piece seen from the front.
@@ -247,7 +256,9 @@ Millimetres. World axes: x = left→right, y = up from the floor, z = back(0)→
   black dimension line with the number, in the step the piece goes in; "Sizes" button (key M, only on steps that have one)
   turns it off. Screws on a shaped fitting sit on the fitting, not under it (Viewer.js).
 - `holes`: extra pre-drilled holes `{panel, face, at, d}` (hardware holes are added automatically)
-- `steps`: `{title, text, need:[[id, qty]], tip, warn, confidence, page}`. Step 0 (parts check) is implicit.
+- `steps`: `{title, text, need:[[id, qty]], tools?, tip, warn, confidence, page}`. Step 0 (parts check) is implicit.
+  `tools` (19 Dec 2026): names from the top-level `tools` (or a packed tool's part id) that the manual shows in that step; left
+  out in older guides, where the build screen works them out.
 - `scene.wall_step`: shows a wall from that step (wall-fixing)
 - Shaped parts (29 Oct 2026): a `panel` part may have `shape`: primitives `box` (with corner radius `r`), `cyl` (rod/taper),
   `tube` (bent tube along a path, centre line), `plate` (any outline, extruded), `sphere`; each with `mat`

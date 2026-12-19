@@ -13,6 +13,8 @@ WRITING THE STEPS
 - "text": 1 to 3 short sentences in everyday words. Say exactly what to do, which way parts face (finished edge, holes up, arrow toward the edge) and how many fixings.
 - "tip": the most common mistake for that step, or null. "warn": safety only (two people, wall fixing, heavy, sharp), or null.
 - "need": parts taken in that step as [[id, qty]].
+- "tools": the tools that step uses, as the manual shows them in that step (its small tool pictures, such as a screwdriver turning a screw or a hammer tapping a dowel, or its words), named exactly as in the top-level "tools" list; a tool packed in the box by its part id ("K"). [] when the step's drawings show the parts pushed in by hand. Leave out a tool you cannot see in that step.
+- Top-level "tools": every tool the manual lists (usually on its first page), in its own words ("Phillips screwdriver", "Hammer", "Drill with 5 mm and 8 mm bits"). A tool packed in the box, such as an Allen key, is also a part of kind "other".
 - "confidence": "high" if the drawing is clear, "medium" if partly guessed, "low" if hard to read. "page": the manual page number if printed; for a PDF, the PDF page number if none is printed; else null.
 
 3D LAYOUT (millimetres)
@@ -92,7 +94,7 @@ Reply with ONLY this JSON, no other text:
             {"part":"110","panel":"B1","at":[-262,9,0],"dir":"+y","step":4,"turn_step":4}],
 "holes":[],
 "groups":[],
-"steps":[{"title":"Short imperative title","text":"...","need":[["A",1],["101",4]],"tip":null,"warn":null,"confidence":"high","page":4}],
+"steps":[{"title":"Short imperative title","text":"...","need":[["A",1],["101",4]],"tools":["Hammer"],"tip":null,"warn":null,"confidence":"high","page":4}],
 "unclear":[]}`;
 
 export const ASK_PROMPT = (ctx, q) => `Someone is assembling flat-pack furniture and is stuck. Answer their question in 2 to 4 short, plain sentences. Be practical. If the answer depends on what the paper manual shows, say what to look for in the drawing. If it is a safety question, be cautious.

@@ -3,6 +3,7 @@ import { Viewer } from './viewer/Viewer.js';
 import { hardwareReady } from './viewer/parts3d.js';
 import { PANEL, firstUse, isBoard, inBox } from './guide.js';
 import { checkGuide } from './check.js';
+import { toolList, stepTools, toolIcon } from './tools.js';
 import { openActual, hasProfile } from './actualSize.js';
 import { manualPage, pageNumber, hasManual } from './manual.js';
 import { api } from './api.js';
@@ -18,7 +19,7 @@ const ICON_WARN = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" s
 const ICON_TIP = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9V16h7v-2.1A6 6 0 0 0 12 3z"/></svg>';
 const ICON_CHECK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
-let viewer = null, guide = null, cur = 0, sub = 0, done = false, thumbs = {}, first = {}, issues = [], ticks = new Set();
+let viewer = null, guide = null, cur = 0, sub = 0, done = false, thumbs = {}, first = {}, issues = [], ticks = new Set(), tools = [];
 
 function sizeText(p) {
   if (p.kind === PANEL && p.size_mm) { const s = p.size_mm.slice().sort((a, b) => b - a); return `${p.shape ? 'about ' : ''}${s.map(v => Math.round(v)).join(' × ')} mm`; }
@@ -34,7 +35,7 @@ let modelsLoaded = false;
 export function openGuide(g) {
   // the hardware models load once (a small file); the first guide waits for them, at most a moment
   if (!modelsLoaded) { hardwareReady.then(() => { modelsLoaded = true; openGuide(g); }); return; }
-  guide = g; first = firstUse(g); done = false;
+  guide = g; first = firstUse(g); done = false; tools = toolList(g);
   // carry on where you stopped last time
   cur = 0; sub = 0; const s = parseInt(store.get('bw-step-' + g.id), 10); if (s > 0 && s <= g.steps.length) cur = s;
   try { ticks = new Set(JSON.parse(store.get('bi-ticks-' + g.id) || '[]')); } catch { ticks = new Set(); }
@@ -101,14 +102,29 @@ const partRow = (id, q, tag = 'button') => {
   return `<${tag} class="npart" data-find="${esc(id)}"${tag === 'button' ? ` aria-label="Show ${esc(id)}, ${esc(p.name)} in 3D"` : ''}>${thumbs[id] ? `<img src="${thumbs[id]}" alt="">` : '<span class="noimg"></span>'}<code>${esc(id)}</code><span class="nm"><b>${esc(p.name)}</b>${sz ? `<small>${sz}</small>` : ''}</span><span class="q">${q}×</span></${tag}>`;
 };
 
+// one tool as a row: its picture, the part number when it comes in the box, its name and what the manual says about it
+const toolRow = e => {
+  const tag = e.part ? 'button' : 'div', note = e.part ? 'In the box' : e.note;
+  return `<${tag} class="npart tool${e.part ? '' : ' plain'}"${e.part ? ` data-find="${esc(e.part)}" aria-label="Show ${esc(e.part)}, ${esc(e.name)} in 3D"` : ''}>`
+    + `<span class="tico">${toolIcon(e.type, 30)}</span>${e.part ? `<code>${esc(e.part)}</code>` : ''}`
+    + `<span class="nm"><b>${esc(e.name)}</b>${note ? `<small>${esc(note)}</small>` : ''}</span>${e.part ? `<span class="q">${guide.parts[e.part].qty || 1}×</span>` : ''}</${tag}>`;
+};
+// the tools one step or sub-step uses, in one line
+const toolLine = list => !list.length ? '' : `<div class="tuse"><span class="tuse-h">Tools</span>${list.map(e =>
+  `<span class="tchip">${toolIcon(e.type, 18)}${e.part ? `<code>${esc(e.part)}</code>` : ''}<span>${esc(e.name)}</span></span>`).join('')}</div>`;
+// parts lists leave out the tools packed in the box: the tools line names them
+const packed = id => tools.some(e => e.part === id);
+
 function partsCheck() {
   // only what comes in this box: furniture from another box (a cabinet a drawer kit goes into) is not unpacked
-  const ids = boxIds(), boards = ids.filter(id => isBoard(guide.parts[id])), fits = ids.filter(id => !isBoard(guide.parts[id]));
+  const ids = boxIds(), boards = ids.filter(id => isBoard(guide.parts[id])), fits = ids.filter(id => !isBoard(guide.parts[id]) && !packed(id));
   const count = list => list.reduce((n, id) => n + (guide.parts[id].qty || 1), 0);
-  const row = id => `<div class="prow">${partRow(id, guide.parts[id].qty || 1)}${hasProfile(guide.parts[id].kind, guide.parts[id]) ? `<button class="act" data-act="${esc(id)}">Actual size</button>` : ''}<button class="tick" role="checkbox" data-tick="${esc(id)}" aria-checked="${ticks.has(id)}" aria-label="Found ${esc(id)}, ${esc(guide.parts[id].name)}"><i>${ICON_CHECK}</i></button></div>`;
+  const tick = (id, name) => `<button class="tick" role="checkbox" data-tick="${esc(id)}" aria-checked="${ticks.has(id)}" aria-label="Found ${esc(name)}"><i>${ICON_CHECK}</i></button>`;
+  const row = id => `<div class="prow">${partRow(id, guide.parts[id].qty || 1)}${hasProfile(guide.parts[id].kind, guide.parts[id]) ? `<button class="act" data-act="${esc(id)}">Actual size</button>` : ''}${tick(id, `${id}, ${guide.parts[id].name}`)}</div>`;
   const found = ids.filter(id => ticks.has(id)).length;
   return `<h2 class="step-title">Check the box</h2>
-    <p class="instr">Unpack everything and lay it out. Tick each part as you find it. Tap a part to see it in 3D.</p>
+    <p class="instr">${tools.length ? 'Get these tools ready. Then u' : 'U'}npack everything and lay it out. Tick each part as you find it. Tap a part to see it in 3D.</p>
+    ${tools.length ? `<p class="sub-h">Tools <small>${tools.length}</small></p><div class="need">${tools.map(e => `<div class="prow">${toolRow(e)}${tick(e.key, e.name)}</div>`).join('')}</div>` : ''}
     <p class="conf" id="found-n">Found ${found} of ${ids.length}</p>
     ${boards.length ? `<p class="sub-h">Boards <small>${count(boards)}</small></p><div class="need">${boards.map(row).join('')}</div>` : ''}
     ${fits.length ? `<p class="sub-h">Fittings <small>${count(fits)}</small></p><div class="need">${fits.map(row).join('')}</div>` : ''}
@@ -122,13 +138,14 @@ function stepPanel(s) {
   const conf = s.confidence === 'high' && issues.some(i => i.step === cur) ? 'medium' : s.confidence;
   const confColor = { high: 'var(--ok)', medium: '#C98A00', low: 'var(--warn)' }[conf];
   const confText = { high: 'Read clearly from the manual', medium: 'Partly guessed. Check the manual', low: 'Unclear in the scan. Check the manual' }[conf];
-  const need = s.need.map(([id, q]) => partRow(id, q)).join('');
+  const need = s.need.filter(([id]) => !packed(id)).map(([id, q]) => partRow(id, q)).join('');
   const next = cur < N ? guide.steps[cur] : null;
   // a big step comes in sub-steps: one action at a time, the manual's own text below it
   const list = viewer.subsOf(cur), split = list.length > 1, last = !split || sub === list.length - 1;
+  const use = stepTools(guide, cur, list.length ? list : [{ parts: [], turns: 0 }]);
   return `<h2 class="step-title">${esc(s.title)}</h2>
-    ${split ? `${subHead(list)}<p class="sub-h">From the manual</p><p class="instr">${esc(s.text)}</p>`
-      : `<p class="instr">${esc(s.text)}</p>${need ? `<p class="sub-h">You need</p><div class="need">${need}</div>` : ''}`}
+    ${split ? `${subHead(list, use)}<p class="sub-h">From the manual</p><p class="instr">${esc(s.text)}</p>`
+      : `<p class="instr">${esc(s.text)}</p>${need ? `<p class="sub-h">You need</p><div class="need">${need}</div>` : ''}${toolLine(use[0])}`}
     ${s.warn ? `<div class="callout warn">${ICON_WARN}<span>${esc(s.warn)}</span></div>` : ''}
     ${s.tip ? `<div class="callout tip">${ICON_TIP}<span>${esc(s.tip)}</span></div>` : ''}
     ${checkBox(cur)}
@@ -137,13 +154,14 @@ function stepPanel(s) {
     ${last ? `<p class="upnext">${next ? `Up next · step ${cur + 1}<b>${esc(next.title)}</b>` : 'This is the last step.'}</p>` : ''}`;
 }
 // sub-step k of n: a bar, what to do now and the parts it takes, then a look at the next one
-function subHead(list) {
-  const u = list[sub], nx = list[sub + 1];
+function subHead(list, use) {
+  const u = list[sub], nx = list[sub + 1], need = u.need.filter(([id]) => !packed(id));
   const bar = list.map((_, i) => `<i class="${i < sub ? 'd' : i === sub ? 'c' : ''}"></i>`).join('');
   return `<div class="subbar" aria-hidden="true">${bar}<span>${sub + 1} of ${list.length}</span></div>
     <h3 class="sub-title">${esc(u.title)}</h3>
-    ${u.need.length ? `<div class="need">${u.need.map(([id, q]) => partRow(id, q)).join('')}</div>` : ''}
-    ${nx ? `<p class="then">Then${nx.need.slice(0, 3).map(([id]) => `<code>${esc(id)}</code>`).join('')}<b>${esc(nx.title)}</b></p>` : ''}`;
+    ${need.length ? `<div class="need">${need.map(([id, q]) => partRow(id, q)).join('')}</div>` : ''}
+    ${toolLine(use[sub])}
+    ${nx ? `<p class="then">Then${nx.need.filter(([id]) => !packed(id)).slice(0, 3).map(([id]) => `<code>${esc(id)}</code>`).join('')}<b>${esc(nx.title)}</b></p>` : ''}`;
 }
 
 function donePanel() {
