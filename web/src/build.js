@@ -40,7 +40,7 @@ export function openGuide(g) {
   try { ticks = new Set(JSON.parse(store.get('bi-ticks-' + g.id) || '[]')); } catch { ticks = new Set(); }
   try { issues = checkGuide(g).filter(i => i.level !== 'info'); } catch (e) { issues = []; console.warn('Guide check failed', e); }
   if (!viewer) {
-    viewer = new Viewer($('stage'), $('labels'), { colors: colors(), reducedMotion: RM, sizes: $('b-sizes').getAttribute('aria-pressed') === 'true', split: true });
+    viewer = new Viewer($('stage'), $('labels'), { colors: colors(), reducedMotion: RM, sizes: $('b-sizes').getAttribute('aria-pressed') === 'true', split: true, paths: true });
     if (import.meta.env.DEV) window.builditViewer = viewer; // for the performance and screenshot tests
     viewer.onPick = part => (part ? showInfo(part) : ($('info').hidden = true));
     viewer.onMove = () => { viewer.ctrl.autoRotate = false; $('z-fit').classList.add('moved'); };

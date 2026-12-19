@@ -2,6 +2,9 @@
 // Step 0 is "check your parts": every board lies on the floor. Step n (1..N) plays guide.steps[n-1].
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
+import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { makeMaterials, makeBody, makeHardware, makeTurnArrow, dirQuat, dirVec, snapToFace, washerThick, HOLE_FOR } from './parts3d.js';
 import { PANEL } from '../guide.js';
 import { splitStep, FASTENER } from '../substeps.js';
@@ -15,13 +18,16 @@ const ease = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const glowGain = m => { const c = m.color || new THREE.Color(1, 1, 1), l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; return 1 + 2.6 * Math.max(0, 0.6 - l); };
 // head height of a screw or bolt, as the hardware models draw it (parts3d.js)
 const headHeight = p => p.kind === 'allen_bolt' ? (p.d_mm || 6) : p.kind === 'bolt' ? (p.d_mm || 6) * 0.66 : 1.7 * (p.d_mm || 3.8) / 3.8;
+// small pieces that get a dashed line to their hole, as in a paper manual (shaped fittings and brackets are big enough)
+const PATH_KINDS = new Set(['dowel', 'cam_screw', 'cam_lock', 'nail', 'shelf_pin', 'screw', 'bolt', 'allen_bolt', 'washer', 'nut', 'cap', 'knob', 'foot']);
 const UP_ROT = { '+y': [0, 0, 0], '-y': [PI, 0, 0], '+x': [0, 0, PI / 2], '-x': [0, 0, -PI / 2], '+z': [-PI / 2, 0, 0], '-z': [PI / 2, 0, 0] };
 
 export class Viewer {
-  constructor(canvas, labelsEl, { colors, reducedMotion = false, sizes = false, split = false } = {}) {
+  constructor(canvas, labelsEl, { colors, reducedMotion = false, sizes = false, split = false, paths = false } = {}) {
     this.canvas = canvas; this.labelsEl = labelsEl; this.colors = colors; this.RM = reducedMotion;
     this.showSizes = sizes; // printed distances as dimension lines (build screen only)
     this.split = split; // big steps as sub-steps (build screen only; ../substeps.js)
+    this.paths = paths; // dashed lines from new pieces to their holes (build screen only)
     this.cur = 0; this.sub = 0; this.detail = true; this.showLabels = true; this.objs = []; this.byKey = {}; this.t0 = 0;
     this.animationPaused = false;
     this.pausedAt = 0;
@@ -272,6 +278,8 @@ export class Viewer {
       const o = this.addObj({ key: h.key, part: h.part, kind, parent: h.panel, build: () => modelOf(h.part), matKey: `${h.part}|${h.step}`,
         kfs: [{ s: h.step, P: Pp, Q, fromP: from }], turnStep: h.turn_step });
       o.outDir = dirVec(h.dir); o.dir = h.dir; o.on = onOf[h.key] || null;
+      // the way in, as a manual draws it: from the hole straight out, past where the piece starts its move
+      if (PATH_KINDS.has(kind) && !part.shape) o.path = [new THREE.Vector3(...at), from.clone().add(dirVec(h.dir).multiplyScalar(30))];
     }
     for (const [w, k] of Object.entries(washerOf)) this.byKey[w].on = k;
     // printed distances ("37 mm" from the front edge): a dimension line on the board, drawn in the step the piece goes in
@@ -390,7 +398,7 @@ export class Viewer {
 
   /** Stagger timings, labels and camera framing for every step, and for every sub-step of a big step (split). */
   planSteps() {
-    this.plan = [];
+    this.plan = []; this.clearPaths(); // the lines hang on the boards: they would stretch the camera boxes
     this.objs.forEach(o => { o.sub = {}; o.tsub = 0; o.tdelay = 0; });
     for (let s = 0; s <= this.N; s++) {
       const moving = this.objs.filter(o => o.kind === PANEL && s > 0 && o.kfs.some((k, i) => i > 0 && k.s === s));
@@ -484,7 +492,13 @@ export class Viewer {
       // look at the face these fittings go into (caps on both sides of a chair would otherwise average to "from the front")
       const outsNear = near.map(o => o.outDir.clone().applyQuaternion(o.group.parent.getWorldQuaternion(new THREE.Quaternion())));
       const an = outsNear.reduce((a, v) => a.add(v), new THREE.Vector3());
-      const dNear = an.length() > 0.5 * outsNear.length ? an.normalize().multiplyScalar(1.1).add(new THREE.Vector3(0.3, 0.55, 0.35)) : dir;
+      // at a slant to the holes (35°, from the front and right), as a manual draws it: looking straight down the holes
+      // would shrink the lines that show the way in to dots
+      const oblique = out => {
+        const side = new THREE.Vector3(0.45, 0.62, 0.85).addScaledVector(out, -new THREE.Vector3(0.45, 0.62, 0.85).dot(out));
+        return side.length() < 1e-3 ? dir : out.clone().multiplyScalar(Math.cos(0.61)).addScaledVector(side.normalize(), Math.sin(0.61));
+      };
+      const dNear = an.length() > 0.5 * outsNear.length ? oblique(an.normalize()) : dir;
       cam.detail = this.camFrom(ctx, dNear, 1.5, 0.14);
       cam.wide = this.camFrom(fbox.clone().union(this.boxOf(near)), dir, 1.1);
     }
@@ -499,8 +513,12 @@ export class Viewer {
     const boards = this.objs.filter(o => o.kind === PANEL && o.group.visible), boxes = new Map(boards.map(o => [o, new THREE.Box3().setFromObject(o.inner)]));
     for (const l of pl.labels) if (l.o.kind === PANEL && l.o.group.visible) l.anchor = this.anchorFor(l.o, eye, boards.filter(x => x !== l.o).map(x => boxes.get(x)));
   }
-  /** The sub-steps of step s for the step panel: [{title, short, need}]; one entry with title null when it is not split. */
-  subsOf(s) { return (this.plan?.[s]?.subs || []).map(u => ({ title: u.title, short: u.short, need: u.need })); }
+  /** The sub-steps of step s for the step panel: [{title, short, need, parts (put in), turns (cam locks tightened)}];
+   *  one entry with title null when it is not split. */
+  subsOf(s) {
+    return (this.plan?.[s]?.subs || []).map(u => ({ title: u.title, short: u.short, need: u.need,
+      parts: [...new Set(u.added.map(o => o.part))], turns: u.turning.length }));
+  }
   /** The plan of the sub-step on show. */
   get pl() { return this.plan[this.cur].subs[this.sub] || this.plan[this.cur].subs[0]; }
 
@@ -702,6 +720,7 @@ export class Viewer {
   resize() {
     const w = this.canvas.clientWidth, h = this.canvas.clientHeight; if (!w || !h) return;
     this.R.setSize(w, h, false); this.cam.aspect = w / h;
+    if (this.pathMats) Object.values(this.pathMats).forEach(m => m.resolution.set(w, h));
     // shiftX moves the picture sideways (a share of the width), e.g. to leave room for a caption over one side
     // insets: px covered by controls on each side; the picture's centre moves to the middle of what is left
     const I = this.insets, ox = w * (this.shiftX || 0) - (I.left - I.right) / 2, oy = -(I.top - I.bottom) / 2;
@@ -713,6 +732,7 @@ export class Viewer {
   /** The finished piece from the front, slowly turning: no labels, nothing glowing. */
   setFinished(instant = false) {
     this.cur = this.N; this.sub = this.plan[this.N].subs.length - 1; this.finished = true; this.detail = false; this.t0 = performance.now();
+    this.clearPaths();
     this.applyState(this.N, Infinity); this.root.updateMatrixWorld(true);
     const box = this.boxOf(this.objs.filter(o => o.group.visible && o.kind === PANEL));
     this.finCam = this.camFrom(box, new THREE.Vector3(0.75, 0.5, 0.95), 1.08);
@@ -722,7 +742,7 @@ export class Viewer {
   /* ---------- labels ---------- */
   buildLabels() {
     this.labelsEl.innerHTML = ''; this.labelEls = [];
-    this.buildDims();
+    this.buildDims(); this.buildPaths();
     if (!this.showLabels || !this.plan || this.finished) return;
     for (const l of this.pl.labels) {
       const el = document.createElement('div');
@@ -757,6 +777,36 @@ export class Viewer {
       }
       const dx = Math.min(0, w - 4 - (L.x + L.w / 2)) || Math.max(0, 4 - (L.x - L.w / 2));
       L.el.style.left = L.x + 'px'; L.el.style.top = L.y + 'px'; L.el.style.setProperty('--lift', lift + 'px'); L.el.style.setProperty('--dx', dx + 'px');
+    }
+  }
+
+  /* ---------- the way in ---------- */
+  // Every small piece new in the sub-step gets a dashed line from its hole straight out, as a paper manual draws it:
+  // there before the piece comes, so the eye finds the hole, and the piece slides in along it. Drawn in 3D on the
+  // piece's board (so it moves with the board and boards in front hide it), a light band under it for dark boards.
+  clearPaths() { this.pathObjs?.forEach(l => { l.parent?.remove(l); l.geometry.dispose(); }); this.pathObjs = []; }
+  buildPaths() {
+    this.clearPaths();
+    if (!this.paths || !this.showLabels || !this.plan || this.finished || !this.cur) return;
+    const byBoard = new Map();
+    for (const o of this.pl.added) if (o.path && this.byKey[o.parent]) (byBoard.get(o.parent) || byBoard.set(o.parent, []).get(o.parent)).push(o.path);
+    if (!byBoard.size) return;
+    if (!this.pathMats) {
+      const w = this.canvas.clientWidth || 1, h = this.canvas.clientHeight || 1;
+      this.pathMats = {
+        halo: new LineMaterial({ color: 0xF6F3EC, linewidth: 5, transparent: true, opacity: 0.8, depthWrite: false }),
+        // both see-through, so renderOrder puts the dashes over the band (solid ones would be drawn first, under it)
+        dash: new LineMaterial({ color: 0x171512, linewidth: 2, dashed: true, dashSize: 6, gapSize: 4.5, transparent: true, depthWrite: false }),
+      };
+      Object.values(this.pathMats).forEach(m => m.resolution.set(w, h));
+    }
+    for (const [key, paths] of byBoard) {
+      const geo = new LineSegmentsGeometry().setPositions(paths.flatMap(([a, b]) => [a.x, a.y, a.z, b.x, b.y, b.z]));
+      for (const [m, order] of [[this.pathMats.halo, 1], [this.pathMats.dash, 2]]) {
+        const l = new LineSegments2(geo, m); l.renderOrder = order; l.raycast = () => {};
+        if (m.dashed) l.computeLineDistances();
+        this.byKey[key].group.add(l); this.pathObjs.push(l);
+      }
     }
   }
 
