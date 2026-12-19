@@ -7,6 +7,7 @@ import { PANEL } from '../guide.js';
 
 const PI = Math.PI;
 const DUR = 1.3;
+const SLIDE = 0.55; // share of a slide-in move spent getting to the spot outside; the rest is the straight way in
 const _turn = new THREE.Quaternion(), _inv = new THREE.Quaternion(), _part = new THREE.Quaternion(), _mid = new THREE.Vector3(); // reused every frame
 const ease = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 // dark parts need a stronger glow, or the yellow mixes with the black into brown and the part looks brown
@@ -221,6 +222,7 @@ export class Viewer {
       ghost.position.set(...it.p.pos); ghost.quaternion.copy(it.Q); ghost.visible = false;
       this.root.add(ghost); o.ghost = ghost;
     }
+    this.planSlides(panels.map(it => ({ key: it.p.key, box: worldBox(it), loose: P[it.p.part].in_box === false })));
     const sizeOf = Object.fromEntries(panels.map(it => [it.p.key, it.size]));
     const shapedOf = Object.fromEntries(panels.map(it => [it.p.key, !!P[it.p.part].shape]));
     // a washer at the same spot as a screw or bolt: the screw head sits on top of it
@@ -299,6 +301,53 @@ export class Viewer {
 
     this.planSteps();
     this.setStep(0, true);
+  }
+
+  /** The way in. A board, or a group moving as one (a drawer), whose straight path to its final place would pass through
+   *  boards already standing there slides in through a free side instead: it travels to a spot just outside its place,
+   *  then goes straight in. The front is tried first, then the top, the back and the sides: a drawer or a shelf comes in
+   *  from the front, a back panel from behind, a top from above. Sets kf.slide (where the straight part starts) on the
+   *  last keyframe of each board that needs it. boards: [{key, box (finished piece, mm), loose (from another box)}] */
+  planSlides(boards) {
+    const box = Object.fromEntries(boards.map(b => [b.key, b.box]));
+    const last = key => { const k = this.byKey[key].kfs; return k[k.length - 1]; };
+    // flush faces touch: shrink every box a little (never below 1 mm thick), so only real overlaps count
+    const shrink = (b, mm) => { const c = b.clone(), s = b.getSize(new THREE.Vector3());
+      ['x', 'y', 'z'].forEach(a => { const d = Math.min(mm, Math.max(0, s[a] / 2 - 0.5)); c.min[a] += d; c.max[a] -= d; }); return c; };
+    const units = new Map();
+    for (const b of boards) {
+      const o = this.byKey[b.key], k = last(b.key);
+      if (b.loose || o.kfs.length < 2 || k.s < 1) continue; // furniture from another box has its own way in
+      const id = k.rigid ? `group ${k.rigid.key} ${k.s}` : b.key;
+      if (!units.has(id)) units.set(id, { s: k.s, rigid: k.rigid, members: [] });
+      units.get(id).members.push({ o, k, prev: o.kfs[o.kfs.length - 2] });
+    }
+    const hits = (mine, walls, off) => mine.some(b => { const m = b.clone().translate(off); return walls.some(w => w.intersectsBox(m)); });
+    const SIDES = ['+z', '+y', '-z', '+x', '-x'].map(dirVec);
+    for (const u of units.values()) {
+      const keys = new Set(u.members.map(m => m.o.key));
+      const mine = u.members.map(m => shrink(box[m.o.key], 1));
+      // boards already in their final place; one the unit overlaps in the finished piece is a drawing overlap, not a wall
+      const walls = boards.filter(b => !keys.has(b.key) && last(b.key).s < u.s).map(b => shrink(b.box, 2))
+        .filter(w => !mine.some(b => b.intersectsBox(w)));
+      if (!walls.length) continue;
+      // the straight way as it is drawn (the turn on the way is left out): through anything?
+      const m0 = u.members[0];
+      const from = u.rigid ? u.rigid.XA : m0.prev.P, to = u.rigid ? u.rigid.XB : m0.k.P;
+      const lift = u.rigid ? Math.max(m0.o.arc, u.rigid.lift) : m0.o.arc;
+      const thin = Math.max(2, Math.min(...mine.map(b => Math.min(...b.getSize(new THREE.Vector3()).toArray()))));
+      const n = Math.min(400, Math.ceil((from.distanceTo(to) + 2 * lift) / thin));
+      const off = t => new THREE.Vector3().lerpVectors(from, to, t).sub(to).add(new THREE.Vector3(0, Math.sin(t * PI) * lift, 0));
+      let blocked = false;
+      for (let i = 1; i < n && !blocked; i++) blocked = hits(mine, walls, off(i / n));
+      if (!blocked) continue;
+      const all = mine.reduce((a, b) => a.union(b), new THREE.Box3()).getSize(new THREE.Vector3());
+      const reach = d => Math.abs(d.dot(all)) + 60; // fully out, plus a hand's width
+      const side = SIDES.find(d => { for (let x = thin; x <= reach(d); x += thin) if (hits(mine, walls, d.clone().multiplyScalar(x))) return false; return true; });
+      if (!side) continue; // no free side: the parts overlap in the guide itself, which the automatic check reports
+      const out = side.clone().multiplyScalar(reach(side));
+      for (const m of u.members) m.k.slide = (u.rigid ? u.rigid.XB : m.k.P).clone().add(out);
+    }
   }
 
   /** Furniture from another box: drawn light and see-through with its outline, so the parts from this box stand out. */
@@ -454,17 +503,21 @@ export class Viewer {
       const p = !isNew || this.RM ? 1 : ease(Math.min(1, Math.max(0, (el - delay) / DUR)));
       if (isNew) {
         const prev = idx > 0 ? o.kfs[idx - 1] : null;
+        // sliding in (planSlides): turn and travel to the spot outside first, then straight in
+        const slide = prev && k.slide, q = slide ? Math.min(1, p / SLIDE) : p, r = slide ? Math.max(0, (p - SLIDE) / (1 - SLIDE)) : 0;
         if (prev && k.rigid) {
           // turned over or stood up with its group: about the group's centre, so the boards stay joined on the way
           _turn.copy(k.Q).multiply(_inv.copy(prev.Q).invert());
-          _part.identity().slerp(_turn, p);
-          o.group.position.copy(prev.P).sub(k.rigid.XA).applyQuaternion(_part).add(_mid.lerpVectors(k.rigid.XA, k.rigid.XB, p));
-          o.group.position.y += Math.sin(p * PI) * Math.max(o.arc, k.rigid.lift);
+          _part.identity().slerp(_turn, q);
+          const c = slide ? (p < SLIDE ? _mid.lerpVectors(k.rigid.XA, k.slide, q) : _mid.lerpVectors(k.slide, k.rigid.XB, r)) : _mid.lerpVectors(k.rigid.XA, k.rigid.XB, p);
+          o.group.position.copy(prev.P).sub(k.rigid.XA).applyQuaternion(_part).add(c);
+          o.group.position.y += Math.sin(q * PI) * Math.max(o.arc, k.rigid.lift);
         } else {
-          o.group.position.lerpVectors(prev ? prev.P : k.fromP || k.P, k.P, p);
-          if (prev && o.arc) o.group.position.y += Math.sin(p * PI) * o.arc;
+          if (slide) o.group.position.lerpVectors(p < SLIDE ? prev.P : k.slide, p < SLIDE ? k.slide : k.P, p < SLIDE ? q : r);
+          else o.group.position.lerpVectors(prev ? prev.P : k.fromP || k.P, k.P, p);
+          if (prev && o.arc) o.group.position.y += Math.sin(q * PI) * o.arc;
         }
-        o.group.quaternion.copy(prev ? prev.Q : k.Q).slerp(k.Q, p);
+        o.group.quaternion.copy(prev ? prev.Q : k.Q).slerp(k.Q, q);
         o.inner.rotation.x = o.spinnable ? (1 - p) * 6 * PI : 0;
       } else { o.group.position.copy(k.P); o.group.quaternion.copy(k.Q); o.inner.rotation.x = 0; }
       if (o.turnStep) {
