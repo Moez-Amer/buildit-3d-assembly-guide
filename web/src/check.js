@@ -175,6 +175,42 @@ export function checkGuide(g) {
     }
   }
 
+  // ---- fittings put in from underneath while the piece stands on the floor: nobody can reach or see there. Manuals
+  // turn the piece over for this (a drawer upside down for its runners, a cabinet on its back for its feet); here
+  // that is a group with "rot". A board is in its group's pose from its own step until the group's "until".
+  if (boards.length) {
+    const floorY = Math.min(...boards.flatMap(b => b.boxes.map(x => x.min[1])));
+    const corners = b => [0, 1, 2, 3, 4, 5, 6, 7].map(i => [i & 1 ? b.max[0] : b.min[0], i & 2 ? b.max[1] : b.min[1], i & 4 ? b.max[2] : b.min[2]]);
+    // a group's pose: turned about the centre of its boards, then set down on the floor
+    const poseOf = gr => {
+      const mem = gr.panels.map(k => byKey[k]).filter(Boolean);
+      if (!mem.length) return null;
+      const c = [0, 1, 2].map(i => (Math.min(...mem.map(b => b.min[i])) + Math.max(...mem.map(b => b.max[i]))) / 2);
+      const low = Math.min(...mem.flatMap(b => corners(b).map(v => rotate(sub(v, c), gr.rot)[1])));
+      return { height: pt => rotate(sub(pt, c), gr.rot)[1] - low, dir: v => rotate(v, gr.rot) };
+    };
+    const poses = new Map((g.groups || []).map(gr => [gr, poseOf(gr)]));
+    const poseAt = (b, n) => {
+      const gr = (g.groups || []).filter(x => x.panels.includes(b.p.key) && b.p.step <= n && n < x.until).sort((x, y) => x.until - y.until)[0];
+      return gr && poses.get(gr);
+    };
+    const under = new Map();
+    for (const h of g.hardware) {
+      const b = byKey[h.panel];
+      if (!b || b.p.step > h.step || !AX[h.dir]) continue; // fitted to a loose board: it lies on the floor with that face up
+      const pose = poseAt(b, h.step), world = b.toWorld(h.at), d = b.dirWorld(h.dir);
+      const down = pose ? pose.dir(d)[1] : d[1], y = pose ? pose.height(world) : world[1] - floorY;
+      if (down > -0.7 || y > 200) continue;
+      const u = under.get(h.step) || { parts: {}, boards: new Set(), y: 0 };
+      u.parts[h.part] = (u.parts[h.part] || 0) + 1; u.boards.add(h.panel); u.y = Math.max(u.y, y);
+      under.set(h.step, u);
+    }
+    for (const [n, u] of under) {
+      const what = Object.entries(u.parts).map(([id, c]) => `${c} × ${nm(id)}`).join(', ');
+      say('warn', 'from-below', n, `${what} go in from underneath, into ${[...u.boards].join(', ')}, at most ${r1(u.y)} mm above the floor, while the piece stands on it. Nobody can reach or see under there. Manuals turn the piece over for this: if the manual draws it upside down or on its side here, give these boards a group with "rot" for that position ([0,0,180] = upside down) from their step until the step where it is turned back, or change the "rot" of the group they are in.`, [...u.boards]);
+    }
+  }
+
   // ---- inventory: hardware
   const placed = {};
   g.hardware.forEach(h => (placed[h.part] = (placed[h.part] || 0) + 1));

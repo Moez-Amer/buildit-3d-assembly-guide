@@ -109,6 +109,8 @@ HTTPS is required for getUserMedia (live camera) on phones.
   nails that miss the board behind, "take these parts" lists that miss hardware used in the step, and a piece that could not
   stand while it is built (`tips-over`, 27 Nov 2026: whatever stands in its final place after a step must have its weight over
   the boards it stands on; groups and everything after `scene.wall_step` are left out; one line per stretch of steps).
+  Fittings put in from underneath while the piece stands (`from-below`, 19 Dec 2026: pointing down, within 200 mm of the
+  floor, in the pose of the board's group at that step): manuals turn the piece over, so the repair adds or changes a group.
   Shaped and tilted parts are tested on their real surfaces by `web/src/collide.js` (surface samples + signed distance per
   primitive; side test for thin grilles/domes). Overlaps that are meant (pole in socket, shaft in hub) are declared with
   panel `into: [keys]`; open grille centres with `hole`.
@@ -129,6 +131,9 @@ HTTPS is required for getUserMedia (live camera) on phones.
   "3D view may be wrong in this step" box per step. CLI: `node scripts/check-guide.mjs <guide.json>`.
 - `web/src/viewer/Viewer.js`: Three.js scene; builds everything from the guide: floor layout for step 0,
   keyframes, staggered timing, auto camera (wide + close-up), labels, tap-to-identify, thumbnails
+  (19 Dec 2026) A part whose straight way into its final place would pass through boards already there slides in
+  through a free side instead (`planSlides`: front first, then top, back, sides), e.g. drawers from the front. The camera
+  may turn under the piece (max 166°) to see fittings put in from below.
 - `web/src/viewer/parts3d.js`: 3D models: panel with holes, dowel, cam_screw, cam_lock, nail, shelf_pin, screw, bolt, bracket
 - Manual next to each step (7 Nov 2026): scans keep their manual in `server/data/pages/<id>/` (the PDF, or page JPEGs when
   the browser made them from a PDF; photos are not stored, their order is not page order). Guide field `manual`.
