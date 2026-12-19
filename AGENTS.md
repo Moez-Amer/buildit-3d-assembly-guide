@@ -227,6 +227,13 @@ HTTPS is required for getUserMedia (live camera) on phones.
   limits from model size, `setInsets()` keeps the model clear of the stage controls, `setFinished()` for the Done view. Keys: ← → + − 0 R L.
   Part tags: one per board, placed per step on a spot the camera sees and clear of other boards (`anchorFor`); overlapping tags lift.
   Landing preview: `hideLoose` (boards still on the floor hidden unless the step works on them), `wideOnly` (whole piece every step).
+  Sub-steps (19 Dec 2026, `web/src/substeps.js`, picked from rendered mock-ups): a big step (3+ actions, or 2 with 8+ pieces) is
+  shown one action at a time, in this order: turning the piece, fittings that go in before joining (dowels, cam screws, cam locks,
+  shelf pins), the boards, every other fitting kind (a fitting with the screws that hold it, a washer with its screw), tightening the
+  cam locks. Each has its own animation, close-up, tags and parts list; its title is made in code from the guide ("Press 2 cam locks
+  into the face of board 1"), never by the AI. Panel: step title, "2 of 4" bar, the sub-step, "Then …", the manual's text; the
+  Next button names the next sub-step; ← → and Back go through sub-steps. Viewer option `split` is on for the build screen only
+  (landing, render page and xcheck show whole steps).
 
 ## Guide format (summary; full spec in web/src/guide.js)
 Millimetres. World axes: x = left→right, y = up from the floor, z = back(0)→front, finished piece seen from the front.

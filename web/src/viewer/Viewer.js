@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { makeMaterials, makeBody, makeHardware, makeTurnArrow, dirQuat, dirVec, snapToFace, washerThick, HOLE_FOR } from './parts3d.js';
 import { PANEL } from '../guide.js';
+import { splitStep, FASTENER } from '../substeps.js';
 
 const PI = Math.PI;
 const DUR = 1.3;
@@ -17,10 +18,11 @@ const headHeight = p => p.kind === 'allen_bolt' ? (p.d_mm || 6) : p.kind === 'bo
 const UP_ROT = { '+y': [0, 0, 0], '-y': [PI, 0, 0], '+x': [0, 0, PI / 2], '-x': [0, 0, -PI / 2], '+z': [-PI / 2, 0, 0], '-z': [PI / 2, 0, 0] };
 
 export class Viewer {
-  constructor(canvas, labelsEl, { colors, reducedMotion = false, sizes = false } = {}) {
+  constructor(canvas, labelsEl, { colors, reducedMotion = false, sizes = false, split = false } = {}) {
     this.canvas = canvas; this.labelsEl = labelsEl; this.colors = colors; this.RM = reducedMotion;
     this.showSizes = sizes; // printed distances as dimension lines (build screen only)
-    this.cur = 0; this.detail = true; this.showLabels = true; this.objs = []; this.byKey = {}; this.t0 = 0;
+    this.split = split; // big steps as sub-steps (build screen only; ../substeps.js)
+    this.cur = 0; this.sub = 0; this.detail = true; this.showLabels = true; this.objs = []; this.byKey = {}; this.t0 = 0;
     this.animationPaused = false;
     this.pausedAt = 0;
     this.onPick = null; this.flash = null; this.tween = null;
@@ -239,16 +241,18 @@ export class Viewer {
       return { h, g, at: atOf(h) };
     });
     const ray = new THREE.Raycaster();
+    // how far the screw head is lifted, and which fitting it holds (it goes in with that fitting in a sub-step)
     const onFitting = (h, at) => {
-      const out = dirVec(h.dir); let lift = 0;
+      const out = dirVec(h.dir); let lift = 0, key = null;
       for (const f of fittings) {
         if (f.h === h || f.h.panel !== h.panel || f.h.dir !== h.dir || Math.hypot(...f.at.map((v, i) => v - at[i])) > 400) continue;
         ray.set(new THREE.Vector3(...at).addScaledVector(out, 200), out.clone().negate());
         const hit = ray.intersectObject(f.g, true).find(x => x.object.isMesh);
-        if (hit && hit.distance < 200 && 200 - hit.distance < 80) lift = Math.max(lift, 200 - hit.distance);
+        if (hit && hit.distance < 200 && 200 - hit.distance < 80 && 200 - hit.distance > lift) { lift = 200 - hit.distance; key = f.h.key; }
       }
-      return lift;
+      return { lift, key };
     };
+    const washerOf = {}, onOf = {};
     for (const h of guide.hardware) {
       const part = P[h.part], kind = part.kind, at = atOf(h);
       const Q = quatOf(h);
@@ -256,9 +260,9 @@ export class Viewer {
       const sameSpot = x => x.panel === h.panel && x.dir === h.dir && Math.hypot(...atOf(x).map((v, i) => v - at[i])) < 3;
       if (['screw', 'bolt', 'allen_bolt', 'cap'].includes(kind)) {
         const w = washers.find(sameSpot);
-        if (w) Pp.add(dirVec(h.dir).multiplyScalar(washerThick(P[w.part].d_mm || 12)));
+        if (w) { Pp.add(dirVec(h.dir).multiplyScalar(washerThick(P[w.part].d_mm || 12))); if (kind !== 'cap') washerOf[w.key] ??= h.key; }
       }
-      if (['screw', 'bolt', 'allen_bolt', 'nail'].includes(kind) && !part.shape) Pp.addScaledVector(dirVec(h.dir), onFitting(h, at));
+      if (['screw', 'bolt', 'allen_bolt', 'nail'].includes(kind) && !part.shape) { const f = onFitting(h, at); Pp.addScaledVector(dirVec(h.dir), f.lift); onOf[h.key] = f.key; }
       if (kind === 'cap') {
         // a cover cap sits on the head of the bolt or screw in the same hole, not inside it
         const b = guide.hardware.find(x => x !== h && ['screw', 'bolt', 'allen_bolt'].includes(P[x.part].kind) && sameSpot(x));
@@ -267,8 +271,9 @@ export class Viewer {
       const from = Pp.clone().add(dirVec(h.dir).multiplyScalar(kind === 'nail' ? 45 : 65 + (part.len_mm || 0) * 0.6));
       const o = this.addObj({ key: h.key, part: h.part, kind, parent: h.panel, build: () => modelOf(h.part), matKey: `${h.part}|${h.step}`,
         kfs: [{ s: h.step, P: Pp, Q, fromP: from }], turnStep: h.turn_step });
-      o.outDir = dirVec(h.dir);
+      o.outDir = dirVec(h.dir); o.dir = h.dir; o.on = onOf[h.key] || null;
     }
+    for (const [w, k] of Object.entries(washerOf)) this.byKey[w].on = k;
     // printed distances ("37 mm" from the front edge): a dimension line on the board, drawn in the step the piece goes in
     this.dims = [];
     for (const h of guide.hardware) {
@@ -379,88 +384,126 @@ export class Viewer {
     });
     (o.parent ? this.byKey[o.parent].group : this.root).add(o.group);
     this.objs.push(o); this.byKey[o.key] = o; o.delays = {}; // seconds into each step before it starts moving
+    o.sub = {}; // the sub-step of each step it comes in (0 when the step is not split)
     return o;
   }
 
-  /** Stagger timings, labels and camera framing for every step. */
+  /** Stagger timings, labels and camera framing for every step, and for every sub-step of a big step (split). */
   planSteps() {
     this.plan = [];
+    this.objs.forEach(o => { o.sub = {}; o.tsub = 0; o.tdelay = 0; });
     for (let s = 0; s <= this.N; s++) {
       const moving = this.objs.filter(o => o.kind === PANEL && s > 0 && o.kfs.some((k, i) => i > 0 && k.s === s));
       const added = this.objs.filter(o => o.kind !== PANEL && o.kfs[0].s === s);
       const turning = this.objs.filter(o => o.turnStep === s);
-      // one start time per step and object; a group that turns over moves as one, so its boards share one start
-      const unitOf = o => { const k = o.kfs.find((f, i) => i > 0 && f.s === s); return k?.rigid ? `group ${k.rigid.key}` : o.key; };
-      const units = [...new Set(moving.map(unitOf))];
-      moving.forEach(o => (o.delays[s] = units.indexOf(unitOf(o)) * 0.3));
-      const hwStart = units.length ? units.length * 0.3 + 0.9 : 0, gap = Math.min(0.12, 1.6 / Math.max(1, added.length));
-      // insert hardware panel by panel so the eye can follow
-      added.slice().sort((a, b) => (a.parent > b.parent ? 1 : a.parent < b.parent ? -1 : 0)).forEach((o, i) => (o.delays[s] = hwStart + i * gap));
-      // cam locks turn one after another, in the order they went in
-      turning.forEach(o => (o.delays[s] = o.delays[o.kfs[0].s] ?? 0));
-      const span = Math.max(0, ...[...moving, ...added, ...turning].map(o => o.delays[s]));
-
-      // labels
-      const labels = [];
-      if (s === 0) this.objs.filter(o => o.kind === PANEL && !o.context).forEach(o => labels.push({ o, text: o.part, big: true }));
-      else {
-        const seen = new Set();
-        for (const o of [...moving, ...added]) {
-          if (o.context) continue; // furniture from another box: the step text names it
-          if (o.kind !== PANEL && seen.has(o.part)) continue; seen.add(o.part); // every board its own tag (both B boards)
-          labels.push({ o, text: o.kind === PANEL ? o.part : `${o.part} ${this.guide.parts[o.part].name.toLowerCase()}`, isNew: true });
-        }
-        if (turning[0]) labels.push({ o: turning[0], text: '½ turn clockwise', isNew: true });
-        const hosts = new Set(added.map(o => o.parent));
-        hosts.forEach(k => { const p = this.byKey[k]; if (p && !p.context && !seen.has(p.part)) { labels.push({ o: p, text: p.part }); seen.add(p.part); } });
-      }
+      const parts = this.split && s > 0 ? this.splitParts(s, moving, added, turning) : [{ moving, added, turning }];
+      const subs = parts.map((u, j) => this.planSub(s, j, u));
       // boards this step works on (moved, or getting fittings): never hidden as loose
-      const involved = new Set([...moving, ...[...added, ...turning].map(o => this.byKey[o.parent]).filter(Boolean)]);
-      this.plan.push({ moving, added, turning, span, labels, involved });
+      this.plan.push({ subs, involved: new Set(subs.flatMap(u => [...u.involved])) });
     }
-    // cameras need world positions: evaluate each step's end state
-    for (let s = 0; s <= this.N; s++) {
-      this.applyState(s, Infinity);
-      this.root.updateMatrixWorld(true);
-      const pl = this.plan[s];
-      const focus = s === 0 ? this.objs.filter(o => o.kind === PANEL && !o.context) : [...pl.moving, ...pl.added, ...pl.turning];
-      const all = this.objs.filter(o => o.group.visible);
-      const placed = all.filter(o => o.kind !== PANEL || !o.kfs[1] || o.kfs[1].s <= s); // off the floor: fitted or in its group
-      const wide = this.boxOf(all.length ? all : this.objs);
-      const outs = [...pl.added, ...pl.turning].map(o => o.outDir.clone().applyQuaternion(o.group.parent.getWorldQuaternion(new THREE.Quaternion())));
-      const avg = outs.reduce((a, v) => a.add(v), new THREE.Vector3());
-      let dir = new THREE.Vector3(0.45, 0.62, 0.85);
-      if (avg.length() > 0.3 * outs.length && outs.length) { avg.normalize(); dir = avg.clone().multiplyScalar(1.1).add(new THREE.Vector3(0.3, 0.55, 0.35)); if (avg.y > 0.8) dir.add(new THREE.Vector3(0.1, 0, 0.6)); }
-      if (s === 0) dir = new THREE.Vector3(0, 0.8, 0.62);
-      const fbox = this.boxOf(focus.length ? focus : s > 0 && placed.length ? placed : all); // nothing new: look at what is built
-      const cam = { wide: this.camFrom(s === 0 ? fbox : focus.length && pl.moving.length ? wide : fbox.union ? fbox : wide, dir, 1.05) };
-      if (s > 0 && !pl.moving.length && (pl.added.length || pl.turning.length)) {
-        const first = (pl.added[0] || pl.turning[0]);
-        const p0 = first.group.getWorldPosition(new THREE.Vector3());
-        const near = [...pl.added, ...pl.turning].filter(o => o.group.getWorldPosition(new THREE.Vector3()).distanceTo(p0) < 0.16);
-        // close-up with context: the fittings plus the part of their board around them (up to 25 cm each way),
-        // so it is clear which board and which edge they go into
-        const nb = this.boxOf(near), ctx = nb.clone();
-        new Set(near.map(o => o.parent)).forEach(k => { const b = this.byKey[k]; if (b) ctx.union(this.boxOf([b]).intersect(nb.clone().expandByScalar(0.25))); });
-        // look at the face these fittings go into (caps on both sides of a chair would otherwise average to "from the front")
-        const outsNear = near.map(o => o.outDir.clone().applyQuaternion(o.group.parent.getWorldQuaternion(new THREE.Quaternion())));
-        const an = outsNear.reduce((a, v) => a.add(v), new THREE.Vector3());
-        const dNear = an.length() > 0.5 * outsNear.length ? an.normalize().multiplyScalar(1.1).add(new THREE.Vector3(0.3, 0.55, 0.35)) : dir;
-        cam.detail = this.camFrom(ctx, dNear, 1.5, 0.14);
-        cam.wide = this.camFrom(fbox.clone().union(this.boxOf(near)), dir, 1.1);
-      }
-      const kfAt = o => o.kfs.find(k => k.s === s) || o.kfs[o.kfs.length - 1];
-      if (s > 0 && pl.moving.length) cam.wide = this.camFrom(this.boxOf(placed), new THREE.Vector3(0.75, 0.48, 0.85).add(pl.moving.some(o => kfAt(o).P.z < this.finalBox.min.z + 10) ? new THREE.Vector3(-1.4, 0, -1.6) : new THREE.Vector3()), 1.05);
-      // the whole piece as it stands after this step (the landing preview keeps it in view at every step)
-      const standing = this.objs.filter(o => o.kind === PANEL && o.group.visible);
-      cam.whole = this.camFrom(this.boxOf(standing.length ? standing : all), new THREE.Vector3(0.75, 0.5, 0.95), 1.08);
-      pl.cam = cam;
-      const view = this.wideOnly ? cam.whole : cam.detail || cam.wide; // the view the tags are first seen in
-      const eye = view.target.clone().add(view.dir.clone().multiplyScalar((view.r / Math.tan((this.cam.fov * PI) / 360)) * 1.05));
-      const boards = this.objs.filter(o => o.kind === PANEL && o.group.visible), boxes = new Map(boards.map(o => [o, new THREE.Box3().setFromObject(o.inner)]));
-      for (const l of pl.labels) if (l.o.kind === PANEL && l.o.group.visible) l.anchor = this.anchorFor(l.o, eye, boards.filter(x => x !== l.o).map(x => boxes.get(x)));
-    }
+    // cameras need world positions: evaluate each sub-step's end state
+    for (let s = 0; s <= this.N; s++) this.plan[s].subs.forEach((pl, j) => this.planCam(s, j, pl));
   }
+
+  /** The sub-steps of step s (../substeps.js), as lists of this viewer's objects. */
+  splitParts(s, moving, added, turning) {
+    const axis = v => { const a = [Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)], i = a.indexOf(Math.max(...a)); return (v.getComponent(i) >= 0 ? '+' : '-') + 'xyz'[i]; };
+    // the side of the piece that faces the floor in a pose ("-y" = standing as finished, "-z" = lying on its back)
+    const down = T => axis(new THREE.Vector3(0, -1, 0).applyQuaternion(T.R.clone().invert()));
+    const boards = moving.map(o => {
+      const i = o.kfs.findIndex((k, n) => n > 0 && k.s === s), k = o.kfs[i], prev = o.kfs[i - 1], b = { key: o.key, part: o.part };
+      if (k.rigid && prev.T) Object.assign(b, { rigid: k.rigid.key, angle: (prev.Q.angleTo(k.Q) * 180) / PI, down: down(k.T), from: down(prev.T) });
+      if (k.slide) b.slide = axis(k.slide.clone().sub(k.rigid ? k.rigid.XB : k.P));
+      return b;
+    });
+    const hardware = added.map(o => ({ key: o.key, part: o.part, parent: o.parent, parentPart: this.byKey[o.parent]?.part, dir: o.dir, on: o.on }));
+    const units = splitStep(this.guide, this.guide.steps[s - 1], { boards, hardware, turning: turning.map(o => ({ key: o.key, part: o.part })) });
+    const objs = keys => keys.map(k => this.byKey[k]);
+    return units.map(u => ({ moving: objs(u.boards), added: objs(u.hardware), turning: objs(u.turning), title: u.title, short: u.short, need: u.need }));
+  }
+
+  /** Timings and labels of sub-step j of step s (the whole step when it is not split). */
+  planSub(s, j, { moving, added, turning, title = null, short = null, need = null }) {
+    moving.forEach(o => (o.sub[s] = j)); added.forEach(o => (o.sub[s] = j)); turning.forEach(o => (o.tsub = j));
+    // one start time per object; a group that turns over moves as one, so its boards share one start
+    const unitOf = o => { const k = o.kfs.find((f, i) => i > 0 && f.s === s); return k?.rigid ? `group ${k.rigid.key}` : o.key; };
+    const units = [...new Set(moving.map(unitOf))];
+    moving.forEach(o => (o.delays[s] = units.indexOf(unitOf(o)) * 0.3));
+    const hwStart = units.length ? units.length * 0.3 + 0.9 : 0, gap = Math.min(0.12, 1.6 / Math.max(1, added.length));
+    // insert hardware panel by panel so the eye can follow; a fitting before the screws that hold it
+    const fastener = o => (FASTENER.has(o.kind) ? 1 : 0);
+    added.slice().sort((a, b) => fastener(a) - fastener(b) || (a.parent > b.parent ? 1 : a.parent < b.parent ? -1 : 0)).forEach((o, i) => (o.delays[s] = hwStart + i * gap));
+    // cam locks turn one after another once everything else in the step is in
+    const before = [...moving, ...added].map(o => o.delays[s]), tStart = before.length ? Math.max(...before) + DUR * 0.8 : 0;
+    turning.forEach((o, i) => (o.tdelay = tStart + i * Math.min(0.25, 1.6 / turning.length)));
+    const span = Math.max(0, ...before, ...turning.map(o => o.tdelay));
+
+    const labels = [];
+    if (s === 0) this.objs.filter(o => o.kind === PANEL && !o.context).forEach(o => labels.push({ o, text: o.part, big: true }));
+    else {
+      const seen = new Set();
+      for (const o of [...moving, ...added]) {
+        if (o.context) continue; // furniture from another box: the step text names it
+        if (o.kind !== PANEL && seen.has(o.part)) continue; seen.add(o.part); // every board its own tag (both B boards)
+        labels.push({ o, text: o.kind === PANEL ? o.part : `${o.part} ${this.guide.parts[o.part].name.toLowerCase()}`, isNew: true });
+      }
+      if (turning[0]) labels.push({ o: turning[0], text: '½ turn clockwise', isNew: true });
+      const hosts = new Set([...added, ...turning].map(o => o.parent));
+      hosts.forEach(k => { const p = this.byKey[k]; if (p && !p.context && !seen.has(p.part)) { labels.push({ o: p, text: p.part }); seen.add(p.part); } });
+    }
+    const involved = new Set([...moving, ...[...added, ...turning].map(o => this.byKey[o.parent]).filter(Boolean)]);
+    return { moving, added, turning, span, labels, involved, title, short, need };
+  }
+
+  /** Camera framing (wide, close-up, whole piece) and tag spots for sub-step j of step s, at its end. */
+  planCam(s, j, pl) {
+    this.applyState(s, Infinity, j);
+    this.root.updateMatrixWorld(true);
+    const focus = s === 0 ? this.objs.filter(o => o.kind === PANEL && !o.context) : [...pl.moving, ...pl.added, ...pl.turning];
+    const all = this.objs.filter(o => o.group.visible);
+    // off the floor: fitted or in its group (a board that comes in a later sub-step of this step is still on the floor),
+    // and the fittings on such boards; dowels in a board still lying on the floor do not stretch the view to the floor
+    const loose = o => (o.kind === PANEL ? !!o.kfs[1] && (o.kfs[1].s > s || (o.kfs[1].s === s && (o.sub[s] ?? 0) > j)) : !!this.byKey[o.parent] && loose(this.byKey[o.parent]));
+    const placed = all.filter(o => !loose(o));
+    const wide = this.boxOf(all.length ? all : this.objs);
+    const outs = [...pl.added, ...pl.turning].map(o => o.outDir.clone().applyQuaternion(o.group.parent.getWorldQuaternion(new THREE.Quaternion())));
+    const avg = outs.reduce((a, v) => a.add(v), new THREE.Vector3());
+    let dir = new THREE.Vector3(0.45, 0.62, 0.85);
+    if (avg.length() > 0.3 * outs.length && outs.length) { avg.normalize(); dir = avg.clone().multiplyScalar(1.1).add(new THREE.Vector3(0.3, 0.55, 0.35)); if (avg.y > 0.8) dir.add(new THREE.Vector3(0.1, 0, 0.6)); }
+    if (s === 0) dir = new THREE.Vector3(0, 0.8, 0.62);
+    const fbox = this.boxOf(focus.length ? focus : s > 0 && placed.length ? placed : all); // nothing new: look at what is built
+    const cam = { wide: this.camFrom(s === 0 ? fbox : focus.length && pl.moving.length ? wide : fbox.union ? fbox : wide, dir, 1.05) };
+    if (s > 0 && !pl.moving.length && (pl.added.length || pl.turning.length)) {
+      const first = (pl.added[0] || pl.turning[0]);
+      const p0 = first.group.getWorldPosition(new THREE.Vector3());
+      const near = [...pl.added, ...pl.turning].filter(o => o.group.getWorldPosition(new THREE.Vector3()).distanceTo(p0) < 0.16);
+      // close-up with context: the fittings plus the part of their board around them (up to 25 cm each way),
+      // so it is clear which board and which edge they go into
+      const nb = this.boxOf(near), ctx = nb.clone();
+      new Set(near.map(o => o.parent)).forEach(k => { const b = this.byKey[k]; if (b) ctx.union(this.boxOf([b]).intersect(nb.clone().expandByScalar(0.25))); });
+      // look at the face these fittings go into (caps on both sides of a chair would otherwise average to "from the front")
+      const outsNear = near.map(o => o.outDir.clone().applyQuaternion(o.group.parent.getWorldQuaternion(new THREE.Quaternion())));
+      const an = outsNear.reduce((a, v) => a.add(v), new THREE.Vector3());
+      const dNear = an.length() > 0.5 * outsNear.length ? an.normalize().multiplyScalar(1.1).add(new THREE.Vector3(0.3, 0.55, 0.35)) : dir;
+      cam.detail = this.camFrom(ctx, dNear, 1.5, 0.14);
+      cam.wide = this.camFrom(fbox.clone().union(this.boxOf(near)), dir, 1.1);
+    }
+    const kfAt = o => o.kfs.find(k => k.s === s) || o.kfs[o.kfs.length - 1];
+    if (s > 0 && pl.moving.length) cam.wide = this.camFrom(this.boxOf(placed), new THREE.Vector3(0.75, 0.48, 0.85).add(pl.moving.some(o => kfAt(o).P.z < this.finalBox.min.z + 10) ? new THREE.Vector3(-1.4, 0, -1.6) : new THREE.Vector3()), 1.05);
+    // the whole piece as it stands after this step (the landing preview keeps it in view at every step)
+    const standing = this.objs.filter(o => o.kind === PANEL && o.group.visible);
+    cam.whole = this.camFrom(this.boxOf(standing.length ? standing : all), new THREE.Vector3(0.75, 0.5, 0.95), 1.08);
+    pl.cam = cam;
+    const view = this.wideOnly ? cam.whole : cam.detail || cam.wide; // the view the tags are first seen in
+    const eye = view.target.clone().add(view.dir.clone().multiplyScalar((view.r / Math.tan((this.cam.fov * PI) / 360)) * 1.05));
+    const boards = this.objs.filter(o => o.kind === PANEL && o.group.visible), boxes = new Map(boards.map(o => [o, new THREE.Box3().setFromObject(o.inner)]));
+    for (const l of pl.labels) if (l.o.kind === PANEL && l.o.group.visible) l.anchor = this.anchorFor(l.o, eye, boards.filter(x => x !== l.o).map(x => boxes.get(x)));
+  }
+  /** The sub-steps of step s for the step panel: [{title, short, need}]; one entry with title null when it is not split. */
+  subsOf(s) { return (this.plan?.[s]?.subs || []).map(u => ({ title: u.title, short: u.short, need: u.need })); }
+  /** The plan of the sub-step on show. */
+  get pl() { return this.plan[this.cur].subs[this.sub] || this.plan[this.cur].subs[0]; }
+
   /** Where on board o its tag goes (in o.group's own coordinates): the candidate spot the eye sees first and that is
    *  furthest from other boards, so a side panel's tag does not sit where a shelf joins it and read as the shelf's. */
   anchorFor(o, eye, others) {
@@ -489,18 +532,28 @@ export class Viewer {
     return { target: c, dir: dir.clone().normalize(), r };
   }
 
-  /** Put every object where it is at step s; p = seconds into the step (Infinity = finished). */
-  applyState(s, el) {
+  /** Put every object where it is at step s, sub-step j; el = seconds into the sub-step (Infinity = finished).
+   *  Parts of an earlier sub-step are in place; parts of a later one are where they were at the end of step s - 1. */
+  applyState(s, el, j = this.sub) {
     for (const o of this.objs) {
       let k = null; for (const f of o.kfs) if (f.s <= s) k = f;
       if (!k) { o.group.visible = false; continue; }
-      const idx = o.kfs.indexOf(k), isNew = k.s === s && s > 0;
+      let idx = o.kfs.indexOf(k), isNew = k.s === s && s > 0, oel = el;
+      if (isNew && (o.sub[s] ?? 0) !== j) {
+        if ((o.sub[s] ?? 0) < j) oel = Infinity;
+        else {
+          k = null; for (const f of o.kfs) if (f.s < s) k = f;
+          if (o.ghost) o.ghost.visible = false;
+          if (!k) { o.group.visible = false; continue; }
+          idx = o.kfs.indexOf(k); isNew = false;
+        }
+      }
       // hideLoose (landing preview): boards still lying on the floor are left out once building has started
       if (this.hideLoose && s > 0 && idx === 0 && o.kind === PANEL && o.kfs.length > 1 && !this.plan?.[s]?.involved.has(o)) { o.group.visible = false; continue; }
       const delay = o.delays[s] ?? 0;
-      if (isNew && idx === 0 && o.parent && el < delay) { o.group.visible = false; continue; }
+      if (isNew && idx === 0 && o.parent && oel < delay) { o.group.visible = false; continue; }
       o.group.visible = true;
-      const p = !isNew || this.RM ? 1 : ease(Math.min(1, Math.max(0, (el - delay) / DUR)));
+      const p = !isNew || this.RM ? 1 : ease(Math.min(1, Math.max(0, (oel - delay) / DUR)));
       if (isNew) {
         const prev = idx > 0 ? o.kfs[idx - 1] : null;
         // sliding in (planSlides): turn and travel to the spot outside first, then straight in
@@ -521,19 +574,20 @@ export class Viewer {
         o.inner.rotation.x = o.spinnable ? (1 - p) * 6 * PI : 0;
       } else { o.group.position.copy(k.P); o.group.quaternion.copy(k.Q); o.inner.rotation.x = 0; }
       if (o.turnStep) {
-        const tp = s > o.turnStep ? 1 : s < o.turnStep ? 0 : this.RM ? 1 : ease(Math.min(1, Math.max(0, (el - delay) / DUR)));
+        const t = s !== o.turnStep ? s > o.turnStep : o.tsub !== j ? o.tsub < j : null;
+        const tp = t != null ? +t : this.RM ? 1 : ease(Math.min(1, Math.max(0, (el - o.tdelay) / DUR)));
         o.inner.rotation.x = -PI * tp;
       }
-      if (o.ghost) o.ghost.visible = s === o.kfs[o.kfs.length - 1].s && s > 0 && !this.RM && el < delay + DUR * 0.98;
+      if (o.ghost) o.ghost.visible = isNew && s === o.kfs[o.kfs.length - 1].s && !this.RM && oel < delay + DUR * 0.98;
     }
-    (this.turnArrows || []).forEach(t => (t.a.visible = t.s === s));
+    (this.turnArrows || []).forEach(t => (t.a.visible = t.s === s && t.o.tsub === j));
     if (this.wall) this.wall.visible = s >= this.guide.scene.wall_step;
   }
 
   /* ---------- per-frame ---------- */
   frame(now) {
     if (!this.guide) return;
-    const pl = this.plan[this.cur], cycle = DUR + pl.span + 2.2;
+    const pl = this.pl, cycle = DUR + pl.span + 2.2;
     const el = this.RM || this.finished
       ? Infinity
       : this.animationPaused
@@ -563,13 +617,14 @@ export class Viewer {
   }
 
   /* ---------- controls ---------- */
-  setStep(s, instant = false) {
+  setStep(s, instant = false, sub = 0) {
     this.cur = Math.max(0, Math.min(this.N, s)); this.detail = true; this.finished = false; this.t0 = performance.now();
+    this.sub = Math.max(0, Math.min(this.plan[this.cur].subs.length - 1, sub));
     this.animationPaused = false;
     this.pausedAt = 0;
     this.buildLabels(); this.goCam(instant);
   }
-  hasDetail() { return !this.finished && !!this.plan?.[this.cur]?.cam.detail; }
+  hasDetail() { return !this.finished && !!this.plan && !!this.pl.cam.detail; }
   setDetail(v) { this.detail = v; this.goCam(false); }
   replay() {
     this.t0 = performance.now();
@@ -580,7 +635,7 @@ export class Viewer {
 
   toggleAnimationPause() {
     const now = performance.now();
-    const cycle = DUR + this.plan[this.cur].span + 2.2;
+    const cycle = DUR + this.pl.span + 2.2;
 
     if (this.animationPaused) {
       this.t0 = now - this.pausedAt * 1000;
@@ -594,7 +649,8 @@ export class Viewer {
   }
   setLabels(v) { this.showLabels = v; this.buildLabels(); }
   /** Does the current step have printed distances to show? */
-  hasSizes() { return !this.finished && this.cur > 0 && !!this.dims?.some(d => d.step === this.cur); }
+  hasSizes() { return !this.finished && this.cur > 0 && !!this.dims?.some(this.dimNow); }
+  dimNow = d => d.step === this.cur && (this.byKey[d.key]?.sub[this.cur] ?? 0) === this.sub;
   setSizes(v) { this.showSizes = v; this.buildLabels(); }
   flashPart(part) { this.flash = { part, until: performance.now() + 1800 }; }
   isVisible(part) { return this.objs.some(o => o.part === part && o.group.visible); }
@@ -603,7 +659,7 @@ export class Viewer {
     this.objs.forEach(o => { if (o.ghost) o.ghost.material.color.set(colors.accent); if (o.kind === PANEL) o.mats.forEach(m => m.map && m.color.set(colors.wood)); });
   }
   goCam(instant) {
-    const c = this.plan[this.cur].cam, v = this.finished && this.finCam ? this.finCam : this.wideOnly ? c.whole : this.detail && c.detail ? c.detail : c.wide;
+    const c = this.pl.cam, v = this.finished && this.finCam ? this.finCam : this.wideOnly ? c.whole : this.detail && c.detail ? c.detail : c.wide;
     const w = this.canvas.clientWidth || 1, h = this.canvas.clientHeight || 1, I = this.insets;
     const fh = Math.max(0.35, (h - I.top - I.bottom) / h), fw = Math.max(0.35, (w - I.left - I.right) / w);
     const tv = Math.tan((this.cam.fov * PI) / 360) * fh, th = Math.tan((this.cam.fov * PI) / 360) * (this.cam.aspect || 1) * fw;
@@ -656,7 +712,7 @@ export class Viewer {
   setInsets(i) { this.insets = { top: 0, right: 0, bottom: 0, left: 0, ...i }; this.resize(); }
   /** The finished piece from the front, slowly turning: no labels, nothing glowing. */
   setFinished(instant = false) {
-    this.cur = this.N; this.finished = true; this.detail = false; this.t0 = performance.now();
+    this.cur = this.N; this.sub = this.plan[this.N].subs.length - 1; this.finished = true; this.detail = false; this.t0 = performance.now();
     this.applyState(this.N, Infinity); this.root.updateMatrixWorld(true);
     const box = this.boxOf(this.objs.filter(o => o.group.visible && o.kind === PANEL));
     this.finCam = this.camFrom(box, new THREE.Vector3(0.75, 0.5, 0.95), 1.08);
@@ -668,7 +724,7 @@ export class Viewer {
     this.labelsEl.innerHTML = ''; this.labelEls = [];
     this.buildDims();
     if (!this.showLabels || !this.plan || this.finished) return;
-    for (const l of this.plan[this.cur].labels) {
+    for (const l of this.pl.labels) {
       const el = document.createElement('div');
       el.className = 'lab' + (l.isNew ? ' new' : '') + (l.big ? ' big' : ''); el.textContent = l.text;
       this.labelsEl.append(el); this.labelEls.push({ el, o: l.o, anchor: l.anchor });
@@ -709,7 +765,7 @@ export class Viewer {
   // and the piece, short end marks across it, a thin mark from the piece to the line, and the printed number.
   buildDims() {
     this.dimEls?.forEach(d => { d.g.remove(); d.tag.remove(); }); this.dimEls = [];
-    const list = this.showSizes && this.plan && !this.finished ? (this.dims || []).filter(d => d.step === this.cur) : [];
+    const list = this.showSizes && this.plan && !this.finished ? (this.dims || []).filter(this.dimNow) : [];
     if (!list.length) { if (this.dimSvg) this.dimSvg.hidden = true; return; }
     const NS = 'http://www.w3.org/2000/svg', el = (n, a = {}, p) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); p?.append(e); return e; };
     if (!this.dimSvg) {

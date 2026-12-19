@@ -15,7 +15,7 @@ window.showStep = async s => {
   if (s > 0) {
     // frame everything that is in place, like the manual's step drawings, not the close-up the app uses
     viewer.applyState(s, Infinity); viewer.root.updateMatrixWorld(true);
-    viewer.plan[s].cam = { wide: viewer.camFrom(viewer.boxOf(viewer.objs.filter(o => o.group.visible)), new THREE.Vector3(0.45, 0.62, 0.85), 1.05) };
+    viewer.plan[s].subs[0].cam = { wide: viewer.camFrom(viewer.boxOf(viewer.objs.filter(o => o.group.visible)), new THREE.Vector3(0.45, 0.62, 0.85), 1.05) };
   }
   viewer.setStep(s, true); viewer.detail = false; viewer.goCam(true); await frames(3);
 };

@@ -18,7 +18,7 @@ const ICON_WARN = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" s
 const ICON_TIP = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9V16h7v-2.1A6 6 0 0 0 12 3z"/></svg>';
 const ICON_CHECK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
-let viewer = null, guide = null, cur = 0, done = false, thumbs = {}, first = {}, issues = [], ticks = new Set();
+let viewer = null, guide = null, cur = 0, sub = 0, done = false, thumbs = {}, first = {}, issues = [], ticks = new Set();
 
 function sizeText(p) {
   if (p.kind === PANEL && p.size_mm) { const s = p.size_mm.slice().sort((a, b) => b - a); return `${p.shape ? 'about ' : ''}${s.map(v => Math.round(v)).join(' × ')} mm`; }
@@ -36,11 +36,11 @@ export function openGuide(g) {
   if (!modelsLoaded) { hardwareReady.then(() => { modelsLoaded = true; openGuide(g); }); return; }
   guide = g; first = firstUse(g); done = false;
   // carry on where you stopped last time
-  cur = 0; const s = parseInt(store.get('bw-step-' + g.id), 10); if (s > 0 && s <= g.steps.length) cur = s;
+  cur = 0; sub = 0; const s = parseInt(store.get('bw-step-' + g.id), 10); if (s > 0 && s <= g.steps.length) cur = s;
   try { ticks = new Set(JSON.parse(store.get('bi-ticks-' + g.id) || '[]')); } catch { ticks = new Set(); }
   try { issues = checkGuide(g).filter(i => i.level !== 'info'); } catch (e) { issues = []; console.warn('Guide check failed', e); }
   if (!viewer) {
-    viewer = new Viewer($('stage'), $('labels'), { colors: colors(), reducedMotion: RM, sizes: $('b-sizes').getAttribute('aria-pressed') === 'true' });
+    viewer = new Viewer($('stage'), $('labels'), { colors: colors(), reducedMotion: RM, sizes: $('b-sizes').getAttribute('aria-pressed') === 'true', split: true });
     if (import.meta.env.DEV) window.builditViewer = viewer; // for the performance and screenshot tests
     viewer.onPick = part => (part ? showInfo(part) : ($('info').hidden = true));
     viewer.onMove = () => { viewer.ctrl.autoRotate = false; $('z-fit').classList.add('moved'); };
@@ -66,7 +66,9 @@ export function openGuide(g) {
 function layoutStage() {
   if (!viewer) return;
   const st = $('stage-card').getBoundingClientRect(); if (!st.height) return;
-  const lg = $('hud2'), top = Math.max(16, lg.hidden ? 0 : lg.getBoundingClientRect().bottom - st.top) + 8;
+  // the sub-step bar under the step number too, where the stage is tall enough to spare the room (not on phones)
+  const lg = $('hud2'), sb = $('hud-sub'), below = el => (el.hidden ? 0 : el.getBoundingClientRect().bottom - st.top);
+  const top = Math.max(16, below(lg), narrow.matches ? 0 : below(sb)) + 8;
   const lows = [...$('stage-card').querySelectorAll('.tools, .zoom')];
   if (!$('hint').hidden && $('hint').parentElement === $('stage-card')) lows.push($('hint'));
   const bottom = st.bottom - Math.min(...lows.map(e => e.getBoundingClientRect().top)) + 8;
@@ -122,15 +124,26 @@ function stepPanel(s) {
   const confText = { high: 'Read clearly from the manual', medium: 'Partly guessed. Check the manual', low: 'Unclear in the scan. Check the manual' }[conf];
   const need = s.need.map(([id, q]) => partRow(id, q)).join('');
   const next = cur < N ? guide.steps[cur] : null;
+  // a big step comes in sub-steps: one action at a time, the manual's own text below it
+  const list = viewer.subsOf(cur), split = list.length > 1, last = !split || sub === list.length - 1;
   return `<h2 class="step-title">${esc(s.title)}</h2>
-    <p class="instr">${esc(s.text)}</p>
-    ${need ? `<p class="sub-h">You need</p><div class="need">${need}</div>` : ''}
+    ${split ? `${subHead(list)}<p class="sub-h">From the manual</p><p class="instr">${esc(s.text)}</p>`
+      : `<p class="instr">${esc(s.text)}</p>${need ? `<p class="sub-h">You need</p><div class="need">${need}</div>` : ''}`}
     ${s.warn ? `<div class="callout warn">${ICON_WARN}<span>${esc(s.warn)}</span></div>` : ''}
     ${s.tip ? `<div class="callout tip">${ICON_TIP}<span>${esc(s.tip)}</span></div>` : ''}
     ${checkBox(cur)}
     ${guide.example ? '' : `<p class="conf"><i style="background:${confColor}"></i>${confText}${s.page && !pn ? ` · manual page ${esc(s.page)}` : ''}</p>`}
     ${pn ? `<details class="mpage" id="mpage"${pageOpen ? ' open' : ''}><summary>Compare with the manual · page ${pn}</summary><a target="_blank" rel="noopener"><img alt="Manual page ${pn}"></a></details>` : ''}
-    <p class="upnext">${next ? `Up next · step ${cur + 1}<b>${esc(next.title)}</b>` : 'This is the last step.'}</p>`;
+    ${last ? `<p class="upnext">${next ? `Up next · step ${cur + 1}<b>${esc(next.title)}</b>` : 'This is the last step.'}</p>` : ''}`;
+}
+// sub-step k of n: a bar, what to do now and the parts it takes, then a look at the next one
+function subHead(list) {
+  const u = list[sub], nx = list[sub + 1];
+  const bar = list.map((_, i) => `<i class="${i < sub ? 'd' : i === sub ? 'c' : ''}"></i>`).join('');
+  return `<div class="subbar" aria-hidden="true">${bar}<span>${sub + 1} of ${list.length}</span></div>
+    <h3 class="sub-title">${esc(u.title)}</h3>
+    ${u.need.length ? `<div class="need">${u.need.map(([id, q]) => partRow(id, q)).join('')}</div>` : ''}
+    ${nx ? `<p class="then">Then${nx.need.slice(0, 3).map(([id]) => `<code>${esc(id)}</code>`).join('')}<b>${esc(nx.title)}</b></p>` : ''}`;
 }
 
 function donePanel() {
@@ -236,16 +249,21 @@ function render() {
   $('hud').className = 'snum' + (done || cur === 0 ? ' word' : '');
   $('hud').innerHTML = done ? 'Finished' : cur === 0 ? 'Lay the parts out like this' : `${cur}<small>/ ${N}</small>`;
   $('hud2').hidden = done || cur === 0;
+  const list = cur > 0 && !done ? viewer.subsOf(cur) : [], split = list.length > 1;
+  $('hud-sub').hidden = !split;
+  if (split) $('hud-sub').innerHTML = list.map((_, i) => `<i class="${i < sub ? 'd' : i === sub ? 'c' : ''}"></i>`).join('') + `<span>${sub + 1} of ${list.length}</span>`;
+  const nx = split ? list[sub + 1] : null;
   // buttons
   $('prev').disabled = cur === 0 && !done;
-  $('next-t').textContent = done ? 'Start again' : cur === 0 ? "Everything's here" : cur === N ? 'Finish' : 'Done, next step';
-  $('sr-step').textContent = done ? 'All steps done' : cur === 0 ? 'Parts check' : `Step ${cur} of ${N}: ${s.title}`;
+  $('next-t').textContent = done ? 'Start again' : cur === 0 ? "Everything's here" : nx ? `Done, next: ${nx.short}` : cur === N ? 'Finish' : 'Done, next step';
+  $('sr-step').textContent = done ? 'All steps done' : cur === 0 ? 'Parts check'
+    : split ? `Step ${cur} of ${N}, part ${sub + 1} of ${list.length}: ${list[sub].title}` : `Step ${cur} of ${N}: ${s.title}`;
   $('info').hidden = true; $('ask-out').hidden = true;
   $('z-fit').classList.remove('moved');
 
   placeCoach(); layoutStage();
   if (done) { viewer.setFinished(); if (!RM) { viewer.ctrl.autoRotate = true; viewer.ctrl.autoRotateSpeed = 0.8; } }
-  else { viewer.setStep(cur); viewer.ctrl.autoRotate = false; }
+  else { viewer.setStep(cur, false, sub); viewer.ctrl.autoRotate = false; }
   updatePauseButton();
   $('b-pause').hidden = done || cur === 0 || RM; // with reduced motion there is no animation to pause
   $('ask').hidden = done;
@@ -318,10 +336,14 @@ function showInfo(id, note) {
 }
 
 /* ---------- moving between steps ---------- */
-function go(i) { done = false; cur = Math.max(0, Math.min(guide.steps.length, i)); render(); }
+// j: sub-step of step i (-1 = its last one, when going back)
+const subCount = i => (i > 0 ? viewer.subsOf(i).length || 1 : 1);
+function go(i, j = 0) { done = false; cur = Math.max(0, Math.min(guide.steps.length, i)); sub = j < 0 ? subCount(cur) - 1 : Math.min(j, subCount(cur) - 1); render(); }
 function finish() { done = true; cur = guide.steps.length; render(); }
-$('prev').onclick = () => (done ? go(guide.steps.length) : go(cur - 1));
-$('next').onclick = () => (done ? go(0) : cur === guide.steps.length ? finish() : go(cur + 1));
+function forward() { if (sub < subCount(cur) - 1) go(cur, sub + 1); else if (cur === guide.steps.length) finish(); else go(cur + 1); }
+function back() { if (done) go(guide.steps.length, -1); else if (sub > 0) go(cur, sub - 1); else go(cur - 1, -1); }
+$('prev').onclick = back;
+$('next').onclick = () => (done ? go(0) : forward());
 $('progress').onclick = e => { const i = e.target.dataset?.i; if (i != null) go(+i); };
 $('tabs').onclick = e => {
   const t = e.target.closest('[data-tab]')?.dataset.tab; if (!t || !guide) return;
@@ -377,8 +399,8 @@ addEventListener('keydown', e => {
   if (!$('ov').hidden || e.ctrlKey || e.metaKey || e.altKey) return;
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
   const k = e.key;
-  if (k === 'ArrowRight') { if (done) return; cur === guide.steps.length ? finish() : go(cur + 1); }
-  else if (k === 'ArrowLeft') done ? go(guide.steps.length) : go(cur - 1);
+  if (k === 'ArrowRight') { if (done) return; forward(); }
+  else if (k === 'ArrowLeft') back();
   else if (k === '+' || k === '=') viewer.zoomBy(0.72);
   else if (k === '-' || k === '_') viewer.zoomBy(1 / 0.72);
   else if (k === '0') $('z-fit').click();

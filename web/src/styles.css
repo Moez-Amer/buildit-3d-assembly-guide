@@ -220,6 +220,13 @@ body[data-view="build"] header.top, body[data-view="build"] .foot { display: non
 .snum { margin: 0; display: flex; align-items: baseline; gap: 6px; font: 650 72px/.9 var(--f-head); font-stretch: 88%; letter-spacing: -.05em; font-variant-numeric: tabular-nums }
 .snum small { font: 500 17px var(--f-mono); color: var(--muted); letter-spacing: 0 }
 .snum.word { font-size: 26px; letter-spacing: -.02em; line-height: 1.1; max-width: 12em }
+/* sub-step k of n under the step number */
+.hud .hl { display: flex; flex-direction: column; gap: 10px }
+.subn { margin: 0; align-self: flex-start; display: flex; align-items: center; gap: 4px; font: 500 13px var(--f-mono); color: var(--ink); background: rgba(246, 243, 236, .85); padding: 4px 8px 4px 4px; border-radius: 4px }
+.subn i { width: 16px; height: 5px; border-radius: 2px; background: var(--stock-2) }
+.subn i.d, .subbar i.d { background: #8F8778 }
+.subn i.c, .subbar i.c { background: var(--ink) }
+.subn span { margin-left: 6px }
 .legend { display: inline-flex; align-items: center; gap: 7px; font: 500 13px var(--f-body); color: var(--muted); background: rgba(246, 243, 236, .85); padding: 4px 8px; border-radius: 4px; margin-top: 4px }
 .legend i { width: 12px; height: 12px; border-radius: 3px; background: var(--accent); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .15) }
 .tools { position: absolute; left: 14px; bottom: 14px; display: flex; gap: 6px; flex-wrap: wrap }
@@ -294,6 +301,14 @@ body[data-view="build"] header.top, body[data-view="build"] .foot { display: non
 .mpage { border: 1px solid var(--line); border-radius: 4px; padding: 10px 12px; font-size: 15px }
 .mpage summary { cursor: pointer; font: 600 15px var(--f-head) }
 .mpage img { display: block; width: 100%; margin-top: 8px; border-radius: 4px; background: #fff; min-height: 120px }
+/* a big step in sub-steps: the bar, what to do now, and a look at the next one */
+.subbar { display: flex; align-items: center; gap: 4px; margin-top: -4px }
+.subbar i { flex: 1; height: 6px; border-radius: 3px; background: var(--stock-2) }
+.subbar span { font: 500 13px var(--f-mono); margin-left: 10px; white-space: nowrap }
+.sub-title { font-size: 24px; letter-spacing: -.03em; margin-bottom: -6px }
+.then { margin: -4px 0 0; font-size: 14px; color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+.then code { font: 700 12px/1 var(--f-mono); color: var(--ink); border: 1.5px solid var(--ink); border-radius: 3px; padding: 3px 5px }
+.then b { color: var(--ink); font: 600 16px var(--f-head) }
 .upnext { margin: 0; padding-top: 14px; border-top: 1.5px dashed var(--perf); font-size: 14px; color: var(--muted) }
 .upnext b { display: block; margin-top: 2px; color: var(--ink); font: 600 16px var(--f-head) }
 .ask { border: 1px solid var(--line); border-radius: 4px }
@@ -308,7 +323,8 @@ body[data-view="build"] header.top, body[data-view="build"] .foot { display: non
 .answer { margin: 0 14px 14px; font-size: 15px; background: var(--stock); border-radius: 4px; padding: 10px 12px; white-space: pre-wrap }
 .nav { flex: none; display: flex; gap: 10px; padding: 12px 14px 14px; border-top: 1.5px dashed var(--perf) }
 .nav #prev { width: 56px; padding: 0; flex: none; border-color: var(--ctrl-line) }
-.nav #next { flex: 1; justify-content: space-between; min-height: 56px; font-size: 17px; padding: 0 20px }
+.nav #next { flex: 1; min-width: 0; justify-content: space-between; min-height: 56px; font-size: 17px; padding: 0 20px }
+#next-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .done-acts { display: flex; flex-direction: column; gap: 10px }
 .done-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 16px }
 
@@ -323,6 +339,7 @@ body[data-view="build"] header.top, body[data-view="build"] .foot { display: non
   .bb-acts .ibtn { width: 40px; padding: 0 }
   .layout { grid-template-columns: 1fr; grid-template-rows: minmax(0, 44fr) minmax(0, 56fr); padding: 0 8px max(8px, env(safe-area-inset-bottom)); gap: 8px }
   .snum { font-size: 52px }
+  .subn { display: none } /* the step panel right below shows the same bar; over the small 3D view it would cover tags */
   .snum.word { font-size: 20px }
   .side-body { padding: 22px 16px 16px; gap: 16px }
   .step-title { font-size: 25px }

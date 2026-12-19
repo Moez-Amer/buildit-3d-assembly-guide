@@ -24,7 +24,8 @@ const page = await ctx.newPage();
 page.on('pageerror', e => console.log('page error:', e.message));
 await page.goto(`${base}/#/guide/${encodeURIComponent(id)}`);
 await page.waitForFunction(() => window.builditViewer?.objs?.length > 0, null, { timeout: 60000 });
-const N = await page.evaluate(() => window.builditViewer.N);
+// whole steps, as the manual draws them, not the build screen's sub-steps
+const N = await page.evaluate(() => { const v = window.builditViewer; v.split = false; v.planSteps(); return v.N; });
 await mkdir(out, { recursive: true });
 
 for (let s = Math.max(1, +from); s <= Math.min(N, +(to || N)); s++) {
