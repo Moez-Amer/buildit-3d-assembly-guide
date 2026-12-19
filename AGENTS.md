@@ -236,7 +236,8 @@ HTTPS is required for getUserMedia (live camera) on phones.
   (landing, render page and xcheck show whole steps). Dowels are "Push" unless the step's words tap them in.
   Tools (19 Dec 2026, `web/src/tools.js`): the parts check starts with the manual's tools to tick off (guide `tools`; a tool packed
   in the box as a part, such as an Allen key, comes first with its number and replaces the "(supplied, K)" line). Every step and
-  sub-step shows a "Tools" line. A step's own `tools` (the prompt asks for the manual's tool pictures per step) wins; without it
+  sub-step shows a "Tools" line. A step's own `tools` (the prompt asks for the manual's tool pictures per step) wins, except that
+  screws, bolts and nails always keep their tool (20 Dec 2026: manuals often draw no tool in a step that drives 12 screws); without it
   they are worked out, naming only tools the manual lists: Allen bolt → Allen key, screw → screwdriver (Phillips first), cam locks
   turned → screwdriver, nail → hammer, dowels → hammer only where the manual taps them in, cam screws only when the part's
   name/look says cross head or hex socket ("by hand" in the step: none), plus tools the step's words name (not "do not use a drill")

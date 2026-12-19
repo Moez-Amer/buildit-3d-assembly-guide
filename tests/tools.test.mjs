@@ -77,6 +77,22 @@ test("the step's own tools, read from the manual, win over the guess", () => {
   assert.deepEqual(res.map(names), [[], ['Phillips screwdriver', 'Allen key 4 mm']]);
 });
 
+test('screws keep their screwdriver where the manual draws no tool for the step', () => {
+  const steps = [
+    { title: 'Screw on the feet', text: 'Screw the 4 feet on with 3 screws each.', need: [['D21', 12]], tools: [] },
+    { title: 'Bolt on the bottom', text: 'Drive 4 bolts in.', need: [['B2', 4]], tools: [] },
+    { title: 'Cam screws', text: 'Put 4 cam screws in.', need: [['C2', 4]], tools: [] },
+    { title: 'Runners', text: 'Screw on the runners.', need: [['D21', 4]], tools: ['Flat screwdriver'] },
+  ];
+  const g = { parts, tools, steps };
+  assert.deepEqual(names(stepTools(g, 1, [{ parts: ['D21'] }])[0]), ['Phillips screwdriver']);
+  assert.deepEqual(names(stepTools(g, 2, [{ parts: ['B2'] }])[0]), ['Allen key 4 mm']);
+  // a cam screw may go in by hand: the manual's empty list wins
+  assert.deepEqual(stepTools(g, 3, [{ parts: ['C2'] }])[0], []);
+  // the screwdriver the manual draws replaces the guessed one
+  assert.deepEqual(names(stepTools(g, 4, [{ parts: ['D21'] }])[0]), ['Flat screwdriver']);
+});
+
 test('a guide without a tool list names no tools', () => {
   const steps = [{ title: 'Screws', text: 'Screw in 4 screws.', need: [['D21', 4]] }];
   assert.deepEqual(stepTools({ parts, tools: [], steps }, 1, [{ parts: ['D21'] }]), [[]]);

@@ -109,9 +109,16 @@ export function stepTools(guide, n, units) {
       default: return [];
     }
   };
-  const res = units.map(u => {
+  // screws, bolts and nails cannot go in by hand: their tool stays even where the manual draws none for the step
+  const SURE = new Set(['screw', 'allen_bolt', 'bolt', 'nut', 'nail']);
+  const sure = units.map(() => new Set());
+  const res = units.map((u, i) => {
     const m = new Map(), add = es => es.forEach(e => m.set(e.key, e));
-    new Set(u.parts || []).forEach(id => add(pick(want(id))));
+    new Set(u.parts || []).forEach(id => {
+      const es = pick(want(id));
+      add(es);
+      if (SURE.has(P[id]?.kind)) es.forEach(e => sure[i].add(e.key));
+    });
     if (u.turns) add(pick(driver));
     return m;
   });
@@ -133,7 +140,10 @@ export function stepTools(guide, n, units) {
         || { key: 'tool:' + low, name: s, note: '', type: t, part: null };
       named.set(e.key, e);
     }
-    const keep = res.map(m => [...m.values()].filter(e => named.has(e.key)));
+    // a screwdriver the manual draws replaces the guessed one
+    const namedDriver = [...named.values()].some(e => SCREWDRIVERS.includes(e.type));
+    const keep = res.map((m, i) => [...m.values()].filter(e => named.has(e.key)
+      || (sure[i].has(e.key) && !(namedDriver && SCREWDRIVERS.includes(e.type)))));
     const used = new Set(keep.flat().map(e => e.key));
     keep[keep.length - 1].push(...[...named.values()].filter(e => !used.has(e.key)));
     return keep;
