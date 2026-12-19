@@ -259,7 +259,7 @@ Cardboard, sticker paper and black print, with two signal colours kept on a very
 
 ## Layout
 
-The page gutter is `max(clamp(16px, 5vw, 56px), (100% − 1280px) / 2)`: content stays within 1280px and the kraft runs edge to edge. Landing bands breathe at clamp(40–80px) vertical padding; sections switch from one column to two at 960px (hero 1.04fr / 0.96fr, honesty 1fr / 1fr, pricing and questions 0.8fr / 1.2fr). The hero's box label (360px) overlaps the lower right of the live model on desktop and tucks under it on phones. My guides is 1.15fr / 0.85fr from 900px with a sticky side column. Sign-in and messages use a single 520px label.
+The page gutter is `max(clamp(16px, 5vw, 56px), (100% − 1280px) / 2)`: content stays within 1280px and the kraft runs edge to edge. Landing bands breathe at clamp(40–80px) vertical padding; sections switch from one column to two at 960px (hero 1.04fr / 0.96fr, honesty 1fr / 1fr, questions 0.8fr / 1.2fr). The hero's box label (360px) overlaps the lower right of the live model on desktop and tucks under it on phones. My guides is 1.15fr / 0.85fr from 900px with a sticky side column. Sign-in and messages use a single 520px label.
 
 The build screen is full height (100dvh) with no page header or footer: a top bar printed on the kraft (logo home, product name and mono meta, centred Parts · Build n/N · Done tabs, All parts and ? on the right), then the 3D stage (1.6fr) beside the step label (min 360px, 1fr) with 12px gaps. The step label scrolls inside; its next-step bar is fixed at the foot behind a dashed perforation. Below 960px the tabs drop to a full-width second row and the stage stacks over the step at 44 / 56 of the height; phones held sideways go back to side by side.
 

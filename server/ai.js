@@ -27,8 +27,8 @@ export class AiError extends Error {
   constructor(message, status, where) { super(message); this.status = status; this.where = where; }
 }
 
-/* Claude: streams text, returns the whole reply. ask(…, { maxTokens }) may lower the reply limit for one call (the
-   scan's spending limit, server/pricing.js); count() is the API's own token count of a request, free and not billed. */
+/* Claude: streams text, returns the whole reply. ask(…, { maxTokens }) may lower the reply limit for one call;
+   count() is the API's own token count of a request, free and not billed. */
 function anthropic({ model, maxTokens, priceOverride }) {
   const client = new Anthropic();
   const price = priceOf(model, priceOverride);

@@ -178,13 +178,12 @@ HTTPS is required for getUserMedia (live camera) on phones.
   `{summary:{ratings, average}, rating}`, own rating only when signed in), `PUT /api/guides/:id/rating` (signed in;
   {stars 1–5, comment ≤ 500 chars, plain text}, 30 saves per account per hour),
   `GET /api/ratings` (admins: per-guide summary + newest comments, without who wrote them). CLI: `node scripts/ratings.mjs [--comments]`.
-- Pricing and scan limits (27 Nov 2026, `server/pricing.js`): one payment per manual by its pages, €1.99 up to 16, €2.99 up
-  to 32, €5.99 up to 60 (VAT included; payments are not built yet; the website's Pricing section shows the same). Before any
-  AI call the server counts a PDF's real pages (pdf.js) and the request's tokens (Anthropic token count, free). A page over
-  4,000 tokens counts as more than one, so a dense upload moves up a tier, and over 60 pages' worth is refused. Each tier
-  has an AI budget ($1.15 / $1.85 / $3.90: the price less VAT, card fees and a 20% margin): the read pass may write only
-  what the budget leaves, and repair/compare are skipped once it is spent (`SCAN_BUDGET=0` lifts it). Saved as the
-  guide's `billing` (admins only). Scanning with one's own API key was removed the same day: one price list for everyone.
+- Scan size limit (`server/limits.js`): before any AI call the server counts a PDF's real pages (pdf.js) and the request's
+  tokens (Anthropic token count, free). A page over 4,000 tokens counts as more than one, and over 60 pages' worth is
+  refused. No prices and no AI spending limit per scan (removed 19 Dec 2026): Buildit is a course project for now, and
+  whether people would pay is asked in the user test, not set on the website. The 27 Nov – 18 Dec example prices and
+  per-scan budget skipped the repair pass on normal manuals. Each scan's cost is still saved in the guide's `cost`;
+  older guides may still hold a `billing` field (admins only).
 - Supabase (required since 12 Dec 2026, SUPABASE_URL + SUPABASE_SECRET_KEY; the server does not start without it) is where
   finished guides (`processed_guides`: JSON, owner, public flag, library title/article) and ratings (`guide_ratings`) are
   kept; every write is awaited and an outage answers 503 (no local fallback). SQLite keeps accounts, sessions, help-box
@@ -192,7 +191,7 @@ HTTPS is required for getUserMedia (live camera) on phones.
   local data: `node scripts/migrate-guides.mjs` and `node scripts/migrate-ratings.mjs` (dry run first, then `--apply`).
   Original manuals (PDF, page pictures) still stay on disk in `server/data/pages/`. Migrations in `supabase/migrations/`.
   Tests: `npm test` (offline, a stand-in for Supabase); `node scripts/test-supabase.mjs` against the real project.
-  Scanning: ADMIN_EMAILS only until payments (`SCAN_ACCESS=everyone` opens it); others see "early access".
+  Scanning: ADMIN_EMAILS only (`SCAN_ACCESS=everyone` opens it); others see "early access".
   `scripts/notify-scan-open.mjs` sends the one promised "scanning is open" email.
 - Email (24 Nov 2026): `server/mail.js` sends everything: Resend when `RESEND_API_KEY` is set, else SMTP (`SMTP_URL`). Keys only
   in `.env`. Resend's test sender `onboarding@resend.dev` (the development default) only reaches the Resend account's own

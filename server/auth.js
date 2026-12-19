@@ -9,7 +9,7 @@ import { createLoginToken, useLoginToken, peekLoginToken, userByEmail, createSes
 export const DEV = process.env.DEV === '1' && process.env.NODE_ENV !== 'production';
 const COOKIE = '__Host-bi_session'; // __Host-: only over https, only for this exact site, never for subdomains
 const ADMINS = new Set((process.env.ADMIN_EMAILS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
-// who may scan their own manual until payments exist: "admins" (default) or "everyone" signed in
+// who may scan their own manual: "admins" (default) or "everyone" signed in
 const SCAN_ACCESS = process.env.SCAN_ACCESS === 'everyone' ? 'everyone' : 'admins';
 
 export const isAdmin = u => !!u && ADMINS.has(u.email);

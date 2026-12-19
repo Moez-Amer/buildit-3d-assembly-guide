@@ -231,20 +231,6 @@ a.navlink { display: inline-flex; align-items: center; text-decoration: none }
 .demo .callout { font-size: 18px; padding: 18px; gap: 14px }
 .demo figcaption { color: var(--kraft-ink); font-size: 15px }
 
-/* pricing: a price label */
-.landing .pricing { display: grid; gap: 28px }
-@media (min-width: 960px) { .landing .pricing { grid-template-columns: .8fr 1.2fr; align-items: start; gap: 56px } }
-.pricing-text { display: flex; flex-direction: column; gap: 16px }
-.pricing-text .sub, .pricing-text .fine { color: var(--kraft-ink) }
-.pricing .label { padding: 18px clamp(18px, 3vw, 32px) 6px }
-.prices { list-style: none; margin: 0; padding: 0 }
-.prices li { display: flex; justify-content: space-between; align-items: center; gap: 24px; padding: 20px 0; border-top: 1.5px dashed var(--perf) }
-.prices li:first-child { border-top: 0 }
-.prices h3 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 19px !important }
-.prices p { color: var(--muted); max-width: 34em; margin-top: 6px !important; font-size: 15px }
-.prices b { font: 650 clamp(28px, 3vw, 38px)/1 var(--f-head); letter-spacing: -.03em; white-space: nowrap; font-variant-numeric: tabular-nums }
-.soon { font: 700 10px/1 var(--f-head); letter-spacing: .07em; text-transform: uppercase; border: 1.5px solid var(--ink); border-radius: 3px; padding: 4px 6px }
-
 /* questions: printed rows on the kraft */
 .landing .faqband { display: grid; gap: 24px }
 @media (min-width: 960px) { .landing .faqband { grid-template-columns: .8fr 1.2fr; gap: 56px; align-items: start } }
@@ -301,6 +287,5 @@ main > section:not(.landing):not(#view-build) { padding: clamp(16px, 4vw, 56px) 
 }
 @media (max-width: 600px) {
   .btn.big { width: 100% }
-  .prices li { align-items: flex-start; flex-direction: column; gap: 6px }
   #hero-canvas { height: clamp(280px, 86vw, 400px) }
 }

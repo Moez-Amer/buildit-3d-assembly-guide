@@ -35,7 +35,7 @@ On a phone, the 3D view sits above the step, and the "Done, next step" button st
 <img src="docs/images/phone.jpg" width="300" alt="The build screen on a phone: the 3D view on top and the step below it">
 
 The website around the guides has an email sign-in, "My guides", a library of public guides
-(`#/manuals`), and ratings. Scanning is open only to the team (`ADMIN_EMAILS`) until payments are built. The example
+(`#/manuals`), and ratings. Scanning is open only to the team (`ADMIN_EMAILS`) for now. The example
 bookcase is open to everyone and needs no account.
 
 ![The website's landing page with a live 3D preview of the example bookcase](docs/images/landing.jpg)
@@ -110,7 +110,7 @@ server/
   index.js                Express API: scanning, guides, help box, ratings, library, sign-in
   prompt.js               the instructions Claude gets with the manual pages
   ai.js                   Claude and OpenAI-compatible models, with cost tracking
-  pricing.js              price tiers and the AI budget per scan
+  limits.js               how many pages one scan may hold
   auth.js, db.js, mail.js sign-in by email link, SQLite accounts and sessions, email
   guide-store.js          guides in Supabase (rating-store.js: ratings)
 supabase/migrations/      database tables for guides and ratings
@@ -147,11 +147,10 @@ close-ups and labels. A guide can come from a scan, be written by hand, or be ge
 | `ANTHROPIC_API_KEY` | | Claude API key, for scanning and the help box |
 | `CLAUDE_MODEL` | `claude-opus-5-5` | Model that reads the manual |
 | `CLAUDE_ASK_MODEL` | `claude-haiku-5-5` | Model behind "Stuck on this step?" |
-| `ADMIN_EMAILS` | | Team emails, comma-separated: they may scan before payments exist |
+| `ADMIN_EMAILS` | | Team emails, comma-separated: they may scan while scanning is closed to others |
 | `SCAN_ACCESS` | `admins` | `everyone` lets every signed-in person scan |
 | `CHECK_REPAIR` | `1` | Repair pass after the automatic check (`0` = off) |
 | `RENDER_COMPARE` | off | `1` = render the 3D view and let Claude compare it with the manual |
-| `SCAN_BUDGET` | on | `0` lifts the AI cost limit per scan (tests only) |
 | `SCAN_BASE_URL`, `SCAN_API_KEY`, `SCAN_MODEL` | | Read manuals with an OpenAI-compatible model instead of Claude |
 | `PORT`, `WEB_PORT` | `8787`, `5173` | API and web ports (a second copy of the app needs its own pair) |
 | `APP_URL` | | The site's public https address, used in sign-in emails. Required in production |
