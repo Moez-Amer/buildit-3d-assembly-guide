@@ -2,6 +2,7 @@
 // Each issue: { level: 'error'|'warn'|'info', code, step: 1-based step or null, msg, refs: [keys] }.
 // error = the 3D model is certainly inconsistent; warn = probably wrong; info = worth a look.
 import { PANEL, rotate, shapeBoxes, isBoard, shapeToBoard } from './guide.js';
+import { FAMILY_KINDS } from './fittings.js';
 import { solidOf, contact } from './collide.js';
 
 const TOUCH = 3;      // mm: boards closer than this count as touching
@@ -90,7 +91,7 @@ export function checkGuide(g) {
   // ---- fittings that screws hold (a foot, bracket, runner, clip, knob): such a screw only has to go into the board
   // under the fitting, and it may go through the fitting's own hole at the fitting's spot
   const FASTENERS = ['screw', 'nail', 'bolt', 'allen_bolt'];
-  const FITTINGS = ['bracket', 'foot', 'knob', 'hinge', 'hinge_plate', 'other'];
+  const FITTINGS = ['bracket', 'foot', 'knob', ...FAMILY_KINDS, 'other'];
   const PEGS = [...FASTENERS, 'dowel', 'cam_screw', 'cam_lock', 'washer', 'nut', 'cap'];
   const isFitting = part => FITTINGS.includes(part.kind) || (!!part.shape && !PEGS.includes(part.kind));
   const reachOf = part => {
@@ -253,7 +254,7 @@ export function checkGuide(g) {
   const placed = {};
   g.hardware.forEach(h => (placed[h.part] = (placed[h.part] || 0) + 1));
   const usedIn = id => g.steps.map((st, i) => (st.need.some(([n]) => n === id) ? i + 1 : 0)).filter(Boolean);
-  const FIXINGS = ['dowel', 'cam_screw', 'cam_lock', 'nail', 'shelf_pin', 'screw', 'bolt', 'allen_bolt', 'washer', 'nut', 'bracket', 'knob', 'foot', 'cap', 'hinge', 'hinge_plate'];
+  const FIXINGS = ['dowel', 'cam_screw', 'cam_lock', 'nail', 'shelf_pin', 'screw', 'bolt', 'allen_bolt', 'washer', 'nut', 'bracket', 'knob', 'foot', 'cap', ...FAMILY_KINDS];
   for (const [id, part] of Object.entries(P)) {
     if (part.kind === PANEL) continue;
     const n = placed[id] || 0, steps = usedIn(id);

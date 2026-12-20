@@ -6,7 +6,8 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { makeMaterials, makeBody, makeHardware, makeTurnArrow, dirQuat, shapeQuat, fittingQuat, SELF_TURNING, dirVec, snapToFace, washerThick, HOLE_FOR } from './parts3d.js';
-import { PANEL } from '../guide.js';
+import { PANEL, isFamily } from '../guide.js';
+import { FAMILY_KINDS } from '../fittings.js';
 import { splitStep, FASTENER } from '../substeps.js';
 
 const PI = Math.PI;
@@ -19,7 +20,7 @@ const glowGain = m => { const c = m.color || new THREE.Color(1, 1, 1), l = 0.212
 // head height of a screw or bolt, as the hardware models draw it (parts3d.js)
 const headHeight = p => p.kind === 'allen_bolt' ? (p.d_mm || 6) : p.kind === 'bolt' ? (p.d_mm || 6) * 0.66 : 1.7 * (p.d_mm || 3.8) / 3.8;
 // small pieces that get a dashed line to their hole, as in a paper manual (shaped fittings and brackets are big enough)
-const PATH_KINDS = new Set(['dowel', 'cam_screw', 'cam_lock', 'nail', 'shelf_pin', 'screw', 'bolt', 'allen_bolt', 'washer', 'nut', 'cap', 'knob', 'foot', 'hinge', 'hinge_plate']);
+const PATH_KINDS = new Set(['dowel', 'cam_screw', 'cam_lock', 'nail', 'shelf_pin', 'screw', 'bolt', 'allen_bolt', 'washer', 'nut', 'cap', 'knob', 'foot', ...FAMILY_KINDS]);
 const UP_ROT = { '+y': [0, 0, 0], '-y': [PI, 0, 0], '+x': [0, 0, PI / 2], '-x': [0, 0, -PI / 2], '+z': [-PI / 2, 0, 0], '-z': [PI / 2, 0, 0] };
 
 export class Viewer {
@@ -241,9 +242,10 @@ export class Viewer {
     // one model per part, copied for every piece: the copies share their geometry, so hundreds of screws stay light
     const models = {};
     const modelOf = part => { const t = models[part] ||= makeHardware(P[part].kind, this.M, { len: P[part].len_mm, d: P[part].d_mm }, P[part]); return { group: t.group.clone(true), spinnable: t.spinnable }; };
-    // a piece with its own shape lies the way guide.js shapeAxes says (the check reads the same rule); a cup hinge and its
-    // plate turn themselves from where they sit; the round built-in models only need their axis along dir, turned by roll
-    const quatOf = h => P[h.part].shape ? shapeQuat(h.dir, h.roll)
+    // a piece with its own shape lies the way guide.js shapeAxes says (the check reads the same rule), and so does a
+    // fitting model (guide.js familyAxes); a cup hinge and its plate turn themselves from where they sit; the round
+    // built-in models only need their axis along dir, turned by roll
+    const quatOf = h => P[h.part].shape || (isFamily(P[h.part].kind) && !SELF_TURNING.has(P[h.part].kind)) ? shapeQuat(h.dir, h.roll)
       : SELF_TURNING.has(P[h.part].kind) ? fittingQuat(P[h.part].kind, h.dir, atOf(h), sizeOf[h.panel])
       : dirQuat(h.dir).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), (h.roll * PI) / 180));
     // a cup hinge's arm lies on its mounting plate: the arm (with its housing) moves sideways to the plate, so a door that
@@ -272,7 +274,7 @@ export class Viewer {
     };
     // fittings with a form of their own (catches, hinge plates, runners, brackets): a screw that holds one goes through
     // its hole, so its head sits on the fitting, not on the board under it, where the fitting would hide it
-    const fittings = guide.hardware.filter(h => P[h.part].shape || ['bracket', 'hinge', 'hinge_plate'].includes(P[h.part].kind)).map(h => {
+    const fittings = guide.hardware.filter(h => P[h.part].shape || P[h.part].kind === 'bracket' || isFamily(P[h.part].kind)).map(h => {
       const g = modelOf(h.part).group; g.position.set(...atOf(h)); g.quaternion.copy(quatOf(h)); g.updateMatrixWorld(true);
       return { h, g, at: atOf(h) };
     });

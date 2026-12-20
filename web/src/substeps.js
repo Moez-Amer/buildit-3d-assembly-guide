@@ -2,18 +2,19 @@
 // each: turning the piece, one kind of fitting at a time, the boards, a fitting with its own screws, tightening the
 // cam locks. The split and its words come from the guide alone (no AI), so a sub-step never says more than the guide.
 import { PANEL, isBoard, inBox } from './guide.js';
+import { FAMILIES } from './fittings.js';
 
 // these go into a board before it is joined to the others; everything else is fitted after the boards are in place
 const BEFORE = new Set(['dowel', 'cam_screw', 'cam_lock', 'shelf_pin']);
 export const FASTENER = new Set(['screw', 'bolt', 'allen_bolt', 'nail']);
 const KIND_NOUN = { dowel: 'dowel', cam_screw: 'cam screw', cam_lock: 'cam lock', nail: 'nail', shelf_pin: 'shelf pin', screw: 'screw',
   bolt: 'bolt', allen_bolt: 'Allen bolt', washer: 'washer', nut: 'nut', bracket: 'bracket', knob: 'knob', foot: 'foot', cap: 'cap',
-  hinge: 'hinge', hinge_plate: 'mounting plate' };
+  ...Object.fromEntries(Object.entries(FAMILIES).map(([kind, f]) => [kind, f.noun || f.label])) };
 // what you do with one kind of part, and the word before the place it goes
 const VERB = { dowel: ['Tap', 'into'], cam_screw: ['Screw', 'into'], cam_lock: ['Press', 'into'], shelf_pin: ['Push', 'into'],
   nail: ['Hammer', 'into'], screw: ['Screw', 'into'], bolt: ['Screw', 'into'], allen_bolt: ['Screw', 'into'],
   cap: ['Press', 'onto'], knob: ['Screw', 'onto'], washer: ['Put', 'onto'], nut: ['Put', 'onto'],
-  hinge: ['Screw', 'onto'], hinge_plate: ['Screw', 'onto'] };
+  ...Object.fromEntries(Object.keys(FAMILIES).map(kind => [kind, ['Screw', 'onto']])) };
 const KEEP_CAPS = /^(Allen|Euro|Phillips|Torx|Pozidriv|Confirmat)\b/;
 const SIDE = { '+z': 'front', '-z': 'back', '+x': 'right', '-x': 'left' };
 // a step is split when it has at least this many separate actions, or two actions with this many pieces between them
