@@ -126,7 +126,13 @@ HTTPS is required for getUserMedia (live camera) on phones.
   Before each AI repair, `web/src/autofix.js` makes safe corrections in code (slide a part out of a small overlap, turn a screw on a
   shaped part that points at the part it should join); each is kept only if the check gets better. Repair and compare replies are
   edit lists (`web/src/edits.js`: `{"edits":[{"panel":"B1","set":{...}}, ...]}`), not whole guides (4 Nov 2026: Kimi took 12–14 min per
-  full rewrite). Screws next to a bracket on the same board are not expected to reach another board.
+  full rewrite). Screws that hold a fitting (bracket, foot, knob, any hardware with its own shape such as a screw-on shelf
+  support, or a runner or clip drawn as a fitting panel) only have to go into the board under it, and may go through the
+  fitting's own hole; feet drawn as hardware count for the floor test (by their drawn height); a door with hinges or a thin
+  back in its groove is not "floating"; `merged-boards` only looks at boards made mostly of flat wooden boxes; furniture
+  from another box is left out of the floating, from-below and take-list checks (20 Dec 2026: on Astra scans of 10 manuals
+  every repair that changed something answered a false alarm, and on LINE 2L it turned feet and clips into boards, which
+  broke the build screen). A repair that turns a part between board and hardware, or changes `fitting`, is thrown away.
   The build screen shows a dashed
   "3D view may be wrong in this step" box per step. CLI: `node scripts/check-guide.mjs <guide.json>`.
 - `web/src/viewer/Viewer.js`: Three.js scene; builds everything from the guide: floor layout for step 0,

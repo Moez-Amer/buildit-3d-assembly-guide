@@ -1,7 +1,7 @@
 // Geometry and count checks for a normalized guide. Shared by server (repair pass) and client (warnings).
 // Each issue: { level: 'error'|'warn'|'info', code, step: 1-based step or null, msg, refs: [keys] }.
 // error = the 3D model is certainly inconsistent; warn = probably wrong; info = worth a look.
-import { PANEL, rotate, shapeBoxes } from './guide.js';
+import { PANEL, rotate, shapeBoxes, isBoard } from './guide.js';
 import { solidOf, contact } from './collide.js';
 
 const TOUCH = 3;      // mm: boards closer than this count as touching
@@ -75,8 +75,9 @@ export function checkGuide(g) {
     if (n !== part.qty) say('error', 'board-count', null, `${nm(id)}: the parts list says ${part.qty}, but the 3D model has ${n}.`, [id]);
     if (part.shape) {
       // several thin boxes in one part: probably boards that come separately in the box (a drawer drawn as one finished box)
-      const boards = part.shape.filter(q => q.type === 'box' && Math.min(...q.size) <= 25 && Math.max(...q.size) >= 150);
-      if (boards.length >= 3) say('warn', 'merged-boards', null, `${nm(id)} is drawn as ${boards.length} boards in one part. If they come as separate boards in the box, give each board its own part and panel, so the steps that join them can be shown.`, [id]);
+      const boards = part.shape.filter(q => q.type === 'box' && Math.min(...q.size) >= 3 && Math.min(...q.size) <= 25 && Math.max(...q.size) >= 150 && !['metal', 'plastic'].includes(q.mat));
+      // mostly flat boxes (a padded seat with a few is not), and only parts that are boards
+      if (boards.length >= 3 && boards.length >= 0.6 * part.shape.length && isBoard(part)) say('warn', 'merged-boards', null, `${nm(id)} is drawn as ${boards.length} boards in one part. If they come as separate boards in the box, give each board its own part and panel, so the steps that join them can be shown.`, [id]);
       continue;
     }
     if (!part.size_mm) say('warn', 'board-size', null, `${nm(id)} has no size. It is drawn as a small cube.`, [id]);
@@ -86,10 +87,43 @@ export function checkGuide(g) {
     }
   }
 
+  // ---- fittings that screws hold (a foot, bracket, runner, clip, knob): such a screw only has to go into the board
+  // under the fitting, and it may go through the fitting's own hole at the fitting's spot
+  const FASTENERS = ['screw', 'nail', 'bolt', 'allen_bolt'];
+  const FITTINGS = ['bracket', 'foot', 'knob', 'other'];
+  const PEGS = [...FASTENERS, 'dowel', 'cam_screw', 'cam_lock', 'washer', 'nut', 'cap'];
+  const isFitting = part => FITTINGS.includes(part.kind) || (!!part.shape && !PEGS.includes(part.kind));
+  const reachOf = part => {
+    if (!part.shape) return 40;
+    const bx = shapeBoxes(part.shape), far = i => Math.max(...bx.map(x => Math.max(Math.abs(x.min[i]), Math.abs(x.max[i]))));
+    return Math.max(40, Math.hypot(far(0), far(2)) + 5);
+  };
+  const fittingPanels = boards.filter(b => P[b.p.part].fitting);
+  const holdsFitting = (h, world, d, b) => FASTENERS.includes(P[h.part].kind) && (
+    g.hardware.some(o => o !== h && o.panel === h.panel && isFitting(P[o.part]) && Math.hypot(...sub(o.at, h.at)) < reachOf(P[o.part])) ||
+    fittingPanels.some(o => o !== b && [0, 3].some(t => inside(o, add(world, scale(d, t)), 3))));
+  const surfaceAt = (h, b) => {
+    const at = h.at.slice(), [ax, s] = AX[h.dir];
+    if (!b.shaped) at[ax] = s * b.size[ax] / 2;
+    return b.toWorld(at);
+  };
+
   // ---- boards: overlaps, contact, floor
   if (boards.length) {
     const floor = Math.min(...boards.flatMap(b => b.boxes.map(x => x.min[1])));
-    if (Math.abs(floor) > TOUCH) say('warn', 'floor', null, `The lowest board is ${r1(floor)} mm ${floor > 0 ? 'above' : 'below'} the floor.`);
+    // feet drawn as hardware under the lowest boards: the piece stands on them, so their bottoms meet the floor
+    const feet = floor > TOUCH ? g.hardware.flatMap(h => {
+      const b = byKey[h.panel], part = P[h.part];
+      if (!b || !AX[h.dir] || !FITTINGS.includes(part.kind) || b.dirWorld(h.dir)[1] > -0.7) return [];
+      const y = surfaceAt(h, b)[1];
+      if (y - floor > TOUCH) return [];
+      const tall = part.shape ? Math.max(...shapeBoxes(part.shape).map(x => x.max[1])) : part.len_mm;
+      return [tall ? y - tall : 0];
+    }) : [];
+    const low = feet.length ? Math.min(...feet) : floor;
+    if (Math.abs(low) > TOUCH) say('warn', 'floor', null, feet.length
+      ? `The feet end ${r1(low)} mm ${low > 0 ? 'above' : 'below'} the floor.`
+      : `The lowest board is ${r1(floor)} mm ${floor > 0 ? 'above' : 'below'} the floor.`);
   }
   // shaped or tilted parts: test their real surfaces (collide.js), once per pair
   const solid = b => (b.solid ||= solidOf(b.p, P[b.p.part]));
@@ -111,7 +145,9 @@ export function checkGuide(g) {
       if (a.exact && b.exact) {
         if (j > i && !joined(a, b) && depth.every(d => d > OVERLAP))
           say('error', 'overlap', Math.max(a.p.step, b.p.step), `Boards ${a.p.key} and ${b.p.key} pass through each other by ${r1(Math.min(...depth))} mm.`, [a.p.key, b.p.key]);
-        if (depth.every(d => d > -TOUCH) && depth.filter(d => d > TOUCH).length >= 2) touches = true;
+        // a thin board (a 3 mm back in its groove) touches along its edge: its own thickness is all the overlap there is
+        const edge = Math.min(TOUCH, Math.min(...a.size, ...b.size) - 0.5);
+        if (depth.every(d => d > -TOUCH) && depth.filter(d => d > edge).length >= 2) touches = true;
         continue;
       }
       const c = contactOf(a, b);
@@ -122,7 +158,9 @@ export function checkGuide(g) {
         say('error', 'overlap', Math.max(a.p.step, b.p.step), `Parts ${a.p.key} and ${b.p.key} ${how}${c.at ? ' ' + where(c.at) : ''}.`, [a.p.key, b.p.key]);
       }
     }
-    if (!touches) say('warn', 'floating', a.p.step, `Board ${a.p.key} (${P[a.p.part].name}) does not touch any other board or the floor.`, [a.p.key]);
+    // a door or flap hangs on its hinges, with a small gap all round; furniture from another box is simply there
+    const hangs = () => g.hardware.some(h => h.panel === a.p.key && ['bracket', 'other'].includes(P[h.part].kind)) && boards.some(b => b !== a && gap(a, b) < 30);
+    if (!touches && P[a.p.part].in_box !== false && !hangs()) say('warn', 'floating', a.p.step, `Board ${a.p.key} (${P[a.p.part].name}) does not touch any other board or the floor.`, [a.p.key]);
   }
 
   // ---- standing on its own while it is built: what stands in its final place after a step must not tip over.
@@ -197,7 +235,7 @@ export function checkGuide(g) {
     const under = new Map();
     for (const h of g.hardware) {
       const b = byKey[h.panel];
-      if (!b || b.p.step > h.step || !AX[h.dir]) continue; // fitted to a loose board: it lies on the floor with that face up
+      if (!b || b.p.step > h.step || !AX[h.dir] || P[h.part].in_box === false) continue; // fitted to a loose board: it lies on the floor with that face up; other-box parts are already there
       const pose = poseAt(b, h.step), world = b.toWorld(h.at), d = b.dirWorld(h.dir);
       const down = pose ? pose.dir(d)[1] : d[1], y = pose ? pose.height(world) : world[1] - floorY;
       if (down > -0.7 || y > 200) continue;
@@ -262,18 +300,19 @@ export function checkGuide(g) {
     if (h.turn_step != null && h.turn_step < h.step) say('error', 'turn-order', h.turn_step, `A ${label} is turned before it goes in.`, [h.key]);
     if (kind === 'cam_lock' && h.turn_step == null) say('warn', 'turn-missing', h.step, `A ${label} is never turned.`, [h.key]);
     const stacks = ['washer', 'nut', 'cap', 'knob', 'other'].includes(kind); // these sit on another fixing by design (a cap on a bolt head, a knob on its screw)
-    // a screw next to a bracket on the same board holds that bracket: it only has to go into this board
-    const holdsBracket = ['screw', 'nail'].includes(kind) && g.hardware.some(o => o !== h && o.panel === h.panel && P[o.part].kind === 'bracket' && Math.hypot(...sub(o.at, h.at)) < 40);
+    const fastener = FASTENERS.includes(kind), fitting = isFitting(P[h.part]);
+    // two pieces in one spot, except a screw through a fitting's own hole (the middle screw of a foot)
+    const double = world => !stacks && seen.some(o => o.panel === h.panel && !o.stacks && Math.hypot(...sub(o.world, world)) < 4 && !(o.fitting && fastener) && !(o.fastener && fitting));
 
     if (b.shaped) {
       // on a shaped part: the point must be on (or very near) one of its pieces
       const miss = Math.min(...b.local.map(lb => Math.max(0, ...[0, 1, 2].map(i => Math.max(lb.min[i] - h.at[i], h.at[i] - lb.max[i])))));
       if (miss > 3) { say('error', 'hw-off-board', h.step, `A ${label} is ${r1(miss)} mm away from the part.`, [h.key]); continue; }
       const world = b.toWorld(h.at), d = b.dirWorld(h.dir);
-      if (!stacks && seen.some(o => o.panel === h.panel && !o.stacks && Math.hypot(...sub(o.world, world)) < 4)) say('error', 'hw-double', h.step, `Two pieces of hardware sit in the same spot on part ${h.panel}.`, [h.key]);
-      seen.push({ panel: h.panel, world, stacks });
+      if (double(world)) say('error', 'hw-double', h.step, `Two pieces of hardware sit in the same spot on part ${h.panel}.`, [h.key]);
+      seen.push({ panel: h.panel, world, stacks, fastener, fitting });
       if (HEADS.includes(kind)) { const o = buriedIn(add(world, scale(d, 3)), b); if (o) say('warn', 'hw-buried', h.step, `A ${label} sits inside ${o.p.key}: it cannot be fitted there and is hidden in the 3D view.`, [h.key]); }
-      if (['screw', 'bolt', 'allen_bolt', 'nail', 'dowel', 'cam_screw'].includes(kind) && !holdsBracket) {
+      if (['screw', 'bolt', 'allen_bolt', 'nail', 'dowel', 'cam_screw'].includes(kind) && !holdsFitting(h, world, d, b)) {
         // it should reach another part: forwards for pegs, backwards (through this part) for screws and bolts
         const sign = kind === 'dowel' || kind === 'cam_screw' ? 1 : -1;
         let hit = null;
@@ -291,8 +330,8 @@ export function checkGuide(g) {
 
     const at = h.at.slice(); at[ax] = s * half[ax];
     const world = b.toWorld(at), d = b.dirWorld(h.dir);
-    if (!stacks && seen.some(o => o.panel === h.panel && !o.stacks && Math.hypot(...sub(o.world, world)) < 4)) say('error', 'hw-double', h.step, `Two pieces of hardware sit in the same spot on board ${h.panel}.`, [h.key]);
-    seen.push({ panel: h.panel, world, stacks });
+    if (double(world)) say('error', 'hw-double', h.step, `Two pieces of hardware sit in the same spot on board ${h.panel}.`, [h.key]);
+    seen.push({ panel: h.panel, world, stacks, fastener, fitting });
     if (HEADS.includes(kind)) { const o = buriedIn(add(world, scale(d, 3)), b); if (o) say('warn', 'hw-buried', h.step, `A ${label} sits inside ${o.p.key}: it cannot be fitted there and is hidden in the 3D view.`, [h.key]); }
     if (!b.exact) continue;
 
@@ -301,13 +340,13 @@ export function checkGuide(g) {
       const into = boardAt(add(world, scale(d, 6)), b);
       if (!into) say('warn', 'hw-no-partner', h.step, `A ${label} does not point into another board.`, [h.key]);
       else if (kind === 'cam_screw') pairLock(h, label, world, d, into);
-    } else if ((kind === 'nail' || kind === 'screw' || kind === 'bolt' || kind === 'allen_bolt') && !holdsBracket) {
+    } else if (fastener && !holdsFitting(h, world, d, b)) {
       const through = b.size[ax] + 5; // passes through this board into the next
       const hits = kind === 'nail' || kind === 'screw' ? [through] : Array.from({ length: 30 }, (_, i) => through + i * 2);
       if (!hits.some(t => boardAt(add(world, scale(d, -t)), b))) say('warn', 'hw-no-partner', h.step, `A ${label} does not go into another board behind it.${missHint(world, scale(d, -1), b, P[h.part].len_mm)}`, [h.key]);
     } else if (kind === 'shelf_pin') {
       const tip = add(world, scale(d, 6));
-      if (boardAt(tip, b, -0.5)) say('warn', 'pin-blocked', h.step, `A ${label} points into another board.`, [h.key]);
+      if (boardAt(tip, b, -0.5)) say('warn', 'pin-blocked', h.step, `A ${label} points into another board. A shelf rests on its supports: move the shelf up or down until its underside sits on them (or the supports, if the manual's hole row says so); do not change the shelf's size.`, [h.key]);
       else if (!boards.some(o => o !== b && o.exact && o.min[1] - tip[1] > -1 && o.min[1] - tip[1] < 8 && [0, 2].every(k => tip[k] > o.min[k] - 4 && tip[k] < o.max[k] + 4)))
         say('info', 'pin-free', h.step, `Nothing rests on a ${label}.`, [h.key]);
     }
@@ -319,7 +358,7 @@ export function checkGuide(g) {
   g.steps.forEach((st, i) => {
     const n = i + 1, need = Object.fromEntries(st.need);
     const used = {};
-    g.hardware.filter(h => h.step === n).forEach(h => (used[h.part] = (used[h.part] || 0) + 1));
+    g.hardware.filter(h => h.step === n && P[h.part].in_box !== false).forEach(h => (used[h.part] = (used[h.part] || 0) + 1));
     for (const [id, c] of Object.entries(used)) {
       const before = g.steps.slice(0, i).reduce((sum, s) => sum + (Object.fromEntries(s.need)[id] || 0), 0);
       const earlier = g.hardware.filter(h => h.part === id && h.step < n).length;

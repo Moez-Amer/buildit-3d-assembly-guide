@@ -138,6 +138,7 @@ Look at the manual photos again and fix them. Rules:
 - "Would fall over": the piece is shown standing up before it can stand. Look at how the manual draws it in those steps (lying on its side, back or front) and add a group with those boards, "rot" for that position and "until" = the step where the manual stands it up. If the manual really draws it standing, check the steps of the boards that hold it up (the second side, the base, the legs): one of them may come earlier. Never change the finished positions to make it stand.
 - "Go in from underneath": the piece is shown standing while fittings go in from below. Look at how the manual draws that step (upside down, on its side or back) and give those boards a group with that "rot" from their step until the step where the manual turns it back, or change the "rot" of the group they are already in. Do not turn the fittings round: they go in from the side the manual shows.
 - "Drawn as a plain angle bracket": set the part's "shape" from the manual's drawing of it (hooks, cradle, bends, holes), and put its screws through the holes of that shape.
+- Never turn hardware into a board (kind "panel") or a board into hardware, and never change "fitting", to make a problem go away: a repair that does is thrown away.
 - If you cannot tell from the photos how to fix something, leave it and add a short note with {"unclear": ...}.
 
 ${EDITS}`;

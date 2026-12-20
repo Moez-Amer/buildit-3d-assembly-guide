@@ -243,8 +243,10 @@ app.post('/api/analyze', requireUser, (req, res, next) => {
         const fix = readReply(fixRaw);
         if (fix) {
           const [g2, c2] = tidy(fix.guide), after = countIssues(c2);
-          console.log(`repair (${fix.how}): ${after.error} errors, ${after.warn} warnings`);
-          if (g2.steps.length === guide.steps.length && (after.error < before.error || (after.error === before.error && after.warn < before.warn))) {
+          // hardware turned into boards (or back) quiets the check but changes how the build screen shows the part
+          const regrouped = Object.entries(guide.parts).filter(([id, p]) => g2.parts[id] && ((p.kind === 'panel') !== (g2.parts[id].kind === 'panel') || !!p.fitting !== !!g2.parts[id].fitting)).map(([id]) => id);
+          console.log(`repair (${fix.how}): ${after.error} errors, ${after.warn} warnings${regrouped.length ? `; refused: turns ${regrouped.join(', ')} between board and hardware` : ''}`);
+          if (!regrouped.length && g2.steps.length === guide.steps.length && (after.error < before.error || (after.error === before.error && after.warn < before.warn))) {
             guide = g2; checks = c2; repaired = true;
           }
         } else console.log('repair: reply was not valid JSON');
