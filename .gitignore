@@ -34,3 +34,6 @@ IMPROVEMENTS.md
 
 # note one AI tool leaves for the next when switching between Claude and Codex (see AGENTS.md)
 HANDOFF.md
+
+# Python byte code (assets/blender/lib.py is imported by Blender)
+__pycache__/
