@@ -115,7 +115,7 @@ HTTPS is required for getUserMedia (live camera) on phones.
   primitive; side test for thin grilles/domes). Overlaps that are meant (pole in socket, shaft in hub) are declared with
   panel `into: [keys]`; open grille centres with `hole`.
   Server runs it after each scan and, if it finds errors/warnings, does a repair pass (env `CHECK_REPAIR=0` turns it off;
-  the fix is kept only if it has fewer problems and the same step count). Then a compare pass, OFF by default since 15 Nov 2026 (env `RENDER_COMPARE=1` turns it on; it never corrected a real
+  `CHECK_AUTOFIX=0` also skips the code corrections, so the guide is the model's reply as it came; the fix is kept only if it has fewer problems and the same step count). Then a compare pass, OFF by default since 15 Nov 2026 (env `RENDER_COMPARE=1` turns it on; it never corrected a real
   instruction error in 14 scans and its renders frame the loose floor parts too, so the assembly is too small to check):
   `server/render.js` renders the guide with headless Chrome (playwright-core, `web/render.html`) at the parts check and up to 7 steps,
   and Claude compares the pictures with the manual (reply `NO_CHANGES` or a corrected guide, kept if the check is not worse).

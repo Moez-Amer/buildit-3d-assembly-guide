@@ -13,7 +13,7 @@ import { scanModel, askModel } from './ai.js';
 import { authRoutes, currentUser, requireUser, sameSiteOnly, canScan, isAdmin, limiter, checkConfig, DEV } from './auth.js';
 import { db, deleteUser } from './db.js';
 import { normalizeGuide, isBoard, inBox } from '../web/src/guide.js';
-import { countIssues, issueLine } from '../web/src/check.js';
+import { checkGuide, countIssues, issueLine } from '../web/src/check.js';
 import { autoFix } from '../web/src/autofix.js';
 import { applyEdits, isEditList } from '../web/src/edits.js';
 import { supabaseConfigured } from './supabase.js';
@@ -33,6 +33,8 @@ const PAGES = path.join(here, 'data', 'pages'); // the manual each guide was mad
 const LIB = path.join(here, '..', 'library'), COVERS = path.join(LIB, 'covers');
 const PORT = Number(process.env.PORT || 8787);
 const REPAIR = process.env.CHECK_REPAIR !== '0'; // second pass that fixes problems the automatic check finds
+// safe corrections in code before the repair pass; CHECK_AUTOFIX=0 (with CHECK_REPAIR=0) keeps the model's reply as it came
+const AUTOFIX = process.env.CHECK_AUTOFIX !== '0';
 // third pass: the model compares pictures of the 3D model with the manual. Off unless RENDER_COMPARE=1: on 14 scans it
 // never corrected a real instruction error, and its pictures show the assembly too small to check (frames the loose parts too)
 const COMPARE = process.env.RENDER_COMPARE === '1';
@@ -208,7 +210,7 @@ app.post('/api/analyze', requireUser, (req, res, next) => {
     if (!json) throw new Error('The AI reply was not valid JSON. Try again, or scan fewer pages at once.');
     // safe corrections in code first (web/src/autofix.js): free, and the AI only sees what is left
     const autofixed = [];
-    const tidy = g => { const r = autoFix(g); autofixed.push(...r.fixes); r.fixes.forEach(f => console.log('autofix:', f)); return [r.guide, r.issues]; };
+    const tidy = g => { if (!AUTOFIX) return [g, checkGuide(g)]; const r = autoFix(g); autofixed.push(...r.fixes); r.fixes.forEach(f => console.log('autofix:', f)); return [r.guide, r.issues]; };
     let [guide, checks] = tidy(normalizeGuide(json)), repaired = false;
     const before = countIssues(checks);
     // Share AI-extracted tools after the first complete, validated response.
