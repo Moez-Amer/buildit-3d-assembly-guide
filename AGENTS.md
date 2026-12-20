@@ -290,7 +290,9 @@ Millimetres. World axes: x = left→right, y = up from the floor, z = back(0)→
   where the manual does not fit it).
 
 ## Models
-- Manual reading: `claude-opus-5-5` (env `CLAUDE_MODEL`)
+- Manual reading: `claude-opus-5-5` (env `CLAUDE_MODEL`) when no SCAN_* model is set. Since 20 Dec 2026 the team scans with
+  `openai/gpt-6.3-astra` through OpenRouter (`SCAN_MODEL`, `SCAN_REASONING=high`), picked after LINE 2L runs against Opus 5.5
+  and Fable 5.2 and an Astra rerun of 10 manuals (about $0.40–3 per scan).
 - Ask box: `claude-haiku-5-5` (env `CLAUDE_ASK_MODEL`)
 - SDK: `@anthropic-ai/sdk` 0.60, `messages.stream` with base64 images. Three.js 0.160, Vite 5.
 - Other models (4 Nov 2026): `server/ai.js` wraps Claude and any OpenAI-compatible API (Kimi, OpenRouter, Qwen).
