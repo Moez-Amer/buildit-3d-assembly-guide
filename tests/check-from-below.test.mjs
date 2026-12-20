@@ -36,3 +36,15 @@ test('screws put in from under a drawer that stands on the floor are reported', 
 test('the same screws with the drawer turned upside down, as manuals draw it, are fine', () => {
   assert.equal(below(drawer([{ key: 'drawer', panels: ['SL', 'SR', 'BK', 'FR'], until: 3, rot: [0, 0, 180] }])).length, 0);
 });
+
+test('a group with "from" turns the drawer over only from that step', () => {
+  const turned = drawer([{ key: 'drawer', panels: ['SL', 'SR', 'BK', 'FR'], from: 2, until: 3, rot: [0, 0, 180] }]);
+  assert.equal(turned.groups[0].from, 2);
+  assert.equal(below(turned).length, 0);
+  // turned over one step too late: the runners still go in from underneath
+  const late = drawer([{ key: 'drawer', panels: ['SL', 'SR', 'BK', 'FR'], from: 3, until: 3, rot: [0, 0, 180] }]);
+  assert.equal(late.groups[0].from, undefined, 'a "from" at or after "until" is dropped');
+  const lateButOpen = normalizeGuide({ ...late, steps: [...late.steps, { title: 'Stand it up', text: '...', need: [] }], groups: [{ key: 'drawer', panels: ['SL', 'SR', 'BK', 'FR'], from: 3, until: 4, rot: [0, 0, 180] }] });
+  assert.equal(lateButOpen.groups[0].from, 3);
+  assert.equal(below(lateButOpen).length, 1);
+});

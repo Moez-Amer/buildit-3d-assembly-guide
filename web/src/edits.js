@@ -16,7 +16,7 @@ const FIELDS = {
   hardware: ['part', 'panel', 'at', 'dir', 'step', 'turn_step', 'roll', 'measure'],
   part: ['name', 'qty', 'kind', 'size_mm', 'shape', 'look', 'finish', 'len_mm', 'd_mm', 'material', 'color', 'in_box', 'fitting'],
   step: ['title', 'text', 'need', 'tools', 'tip', 'warn', 'confidence', 'page'],
-  group: ['panels', 'until', 'rot', 'pos'],
+  group: ['panels', 'from', 'until', 'rot', 'pos'],
 };
 const setFields = (target, set, allowed) => {
   let n = 0;

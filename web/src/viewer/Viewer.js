@@ -197,9 +197,10 @@ export class Viewer {
     const img = (T, X) => X.clone().sub(T.c).applyQuaternion(T.R).add(T.shift);
     // from one group pose to the next (turned over, stood up): the group's centre travels and the whole group turns
     // about it, lifted just enough that no corner dips through the floor on the way
+    // (also from the finished place into a group that starts later, "from": the finished cabinet turned over)
     const rigidMove = (a, b) => {
-      const XA = img(a.T, a.T.c), XB = img(b.T, a.T.c);
-      return { key: a.gk, XA, XB, lift: Math.max(0, a.T.half - Math.min(XA.y, XB.y) + 60) };
+      const G = a.gk ? a.T : b.T, XA = img(a.T, G.c), XB = img(b.T, G.c);
+      return { key: a.gk || b.gk, XA, XB, lift: Math.max(0, G.half - Math.min(XA.y, XB.y) + 60) };
     };
     const keyframes = it => {
       const final = { P: new THREE.Vector3(...it.p.pos), Q: it.Q, T: FINAL };
@@ -212,9 +213,15 @@ export class Viewer {
       const mine = poses.filter(x => x.gr.panels.includes(it.p.key) && x.gr.until > it.p.step).sort((a, b) => a.gr.until - b.gr.until);
       const kfs = [{ s: 0, P: it.trayP, Q: it.trayQ }];
       let s = it.p.step;
-      for (const x of mine) { if (x.gr.until <= s && kfs.length > 1) continue; kfs.push({ s, ...x.place(it) }); s = x.gr.until; }
+      for (const x of mine) {
+        if (x.gr.until <= s && kfs.length > 1) continue;
+        const start = Math.max(s, x.gr.from || 0);
+        if (start >= x.gr.until) continue;
+        if (start > s) kfs.push({ s, ...final }); // stands as built until the manual turns it
+        kfs.push({ s: start, ...x.place(it) }); s = x.gr.until;
+      }
       kfs.push({ s, ...final });
-      for (let i = 2; i < kfs.length; i++) if (kfs[i - 1].gk) kfs[i].rigid = rigidMove(kfs[i - 1], kfs[i]);
+      for (let i = 2; i < kfs.length; i++) if (kfs[i - 1].gk || kfs[i].gk) kfs[i].rigid = rigidMove(kfs[i - 1], kfs[i]);
       return kfs;
     };
 

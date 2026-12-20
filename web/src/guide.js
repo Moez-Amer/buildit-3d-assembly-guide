@@ -55,10 +55,12 @@
 //             over the estimated "at": normalizeGuide moves the piece there, and a fitting takes its own screws along.
 //             The build screen draws it as a dimension line ("Sizes").
 //   holes:    [{ panel, face, at:[x,y,z], d }]   extra pre-drilled holes (hardware holes are added automatically)
-//   groups:   [{ key, panels:[keys], until, rot:[deg,deg,deg], pos?:[x,y,z] }]   boards the manual builds together in another
-//             position (a side frame lying flat, a carcass on its back): from each board's step until "until" they are
-//             shown as one group turned by rot and lying on the floor (pos = where its centre goes, default: under its final
-//             place); at "until" the group goes to its final place. A board can be in several groups, one after another.
+//   groups:   [{ key, panels:[keys], until, rot:[deg,deg,deg], pos?:[x,y,z], from? }]   boards the manual builds together in
+//             another position (a side frame lying flat, a carcass on its back): from each board's step until "until" they
+//             are shown as one group turned by rot and lying on the floor (pos = where its centre goes, default: under its
+//             final place); at "until" the group goes to its final place. A board can be in several groups, one after another.
+//             "from" (20 Dec 2026) = the step where the manual turns boards that already stand in their final place into this
+//             position (the finished cabinet turned over for its castors: from 10, until 11); before it they stand as built.
 //   manual:   { pdf: true } or { images: n }   the manual pages stored with the guide (server/data/pages/<id>/)
 //   steps:    [{ title, text, tip?, warn?, need:[[partId, qty]], tools?: [names from the top-level tools, or a packed
 //              tool's part id], confidence?, page? }]   (step 1 = steps[0]; without "tools" the build screen works them out)
@@ -362,10 +364,13 @@ export function normalizeGuide(raw) {
     const h = hardware[i];
     if (hardware.some((o, j) => j < i && o.part === h.part && o.panel === h.panel && o.dir === h.dir && Math.hypot(...o.at.map((v, k) => v - h.at[k])) < 1)) hardware.splice(i, 1);
   }
-  const groups = (Array.isArray(raw.groups) ? raw.groups : []).map((gr, i) => ({
-    key: str(gr?.key, `G${i + 1}`), panels: (Array.isArray(gr?.panels) ? gr.panels : []).map(k => str(k)).filter(k => panelKeys.has(k)),
-    until: clampInt(gr?.until, 1, N, N), rot: vec(gr?.rot), ...(Array.isArray(gr?.pos) ? { pos: vec(gr.pos) } : {})
-  })).filter(gr => gr.panels.length);
+  const groups = (Array.isArray(raw.groups) ? raw.groups : []).map((gr, i) => {
+    const until = clampInt(gr?.until, 1, N, N), from = gr?.from == null ? null : clampInt(gr.from, 1, N, 1);
+    return {
+      key: str(gr?.key, `G${i + 1}`), panels: (Array.isArray(gr?.panels) ? gr.panels : []).map(k => str(k)).filter(k => panelKeys.has(k)),
+      until, rot: vec(gr?.rot), ...(Array.isArray(gr?.pos) ? { pos: vec(gr.pos) } : {}), ...(from != null && from > 1 && from < until ? { from } : {})
+    };
+  }).filter(gr => gr.panels.length);
   const holes = (Array.isArray(raw.holes) ? raw.holes : []).filter(h => panelKeys.has(str(h.panel)))
     .map(h => ({ panel: str(h.panel), face: DIRS.includes(h.face) ? h.face : '+y', at: local(str(h.panel), vec(h.at)), d: Math.max(2, num(h.d, 5)) }));
 

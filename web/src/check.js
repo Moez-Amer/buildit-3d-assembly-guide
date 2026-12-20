@@ -184,7 +184,7 @@ export function checkGuide(g) {
   if (boards.length) {
     const floorY = Math.min(...boards.flatMap(b => b.boxes.map(x => x.min[1])));
     const onFloor = x => x.min[1] - floorY <= TOUCH;
-    const inGroup = (b, n) => (g.groups || []).some(gr => gr.panels.includes(b.p.key) && b.p.step <= n && n < gr.until);
+    const inGroup = (b, n) => (g.groups || []).some(gr => gr.panels.includes(b.p.key) && Math.max(b.p.step, gr.from || 0) <= n && n < gr.until);
     const otherBox = b => P[b.p.part].in_box === false; // furniture from another box is simply there
     // shaped parts: their pieces' boxes, at a third (a tube or a leg fills little of its box)
     const weights = b => (b.shaped
@@ -229,7 +229,7 @@ export function checkGuide(g) {
 
   // ---- fittings put in from underneath while the piece stands on the floor: nobody can reach or see there. Manuals
   // turn the piece over for this (a drawer upside down for its runners, a cabinet on its back for its feet); here
-  // that is a group with "rot". A board is in its group's pose from its own step until the group's "until".
+  // that is a group with "rot". A board is in its group's pose from its own step (or the group's "from") until "until".
   if (boards.length) {
     const floorY = Math.min(...boards.flatMap(b => b.boxes.map(x => x.min[1])));
     const corners = b => [0, 1, 2, 3, 4, 5, 6, 7].map(i => [i & 1 ? b.max[0] : b.min[0], i & 2 ? b.max[1] : b.min[1], i & 4 ? b.max[2] : b.min[2]]);
@@ -243,7 +243,7 @@ export function checkGuide(g) {
     };
     const poses = new Map((g.groups || []).map(gr => [gr, poseOf(gr)]));
     const poseAt = (b, n) => {
-      const gr = (g.groups || []).filter(x => x.panels.includes(b.p.key) && b.p.step <= n && n < x.until).sort((x, y) => x.until - y.until)[0];
+      const gr = (g.groups || []).filter(x => x.panels.includes(b.p.key) && Math.max(b.p.step, x.from || 0) <= n && n < x.until).sort((x, y) => x.until - y.until)[0];
       return gr && poses.get(gr);
     };
     const under = new Map();
@@ -259,7 +259,7 @@ export function checkGuide(g) {
     }
     for (const [n, u] of under) {
       const what = Object.entries(u.parts).map(([id, c]) => `${c} × ${nm(id)}`).join(', ');
-      say('warn', 'from-below', n, `${what} go in from underneath, into ${[...u.boards].join(', ')}, at most ${r1(u.y)} mm above the floor, while the piece stands on it. Nobody can reach or see under there. Manuals turn the piece over for this: if the manual draws it upside down or on its side here, give these boards a group with "rot" for that position ([0,0,180] = upside down) from their step until the step where it is turned back, or change the "rot" of the group they are in.`, [...u.boards]);
+      say('warn', 'from-below', n, `${what} go in from underneath, into ${[...u.boards].join(', ')}, at most ${r1(u.y)} mm above the floor, while the piece stands on it. Nobody can reach or see under there. Manuals turn the piece over for this: if the manual draws it upside down or on its side here, give these boards a group with "rot" for that position ([0,0,180] = upside down) from their step (or "from" the step where it is turned, if it stood as built before) until the step where it is turned back, or change the "rot" of the group they are in.`, [...u.boards]);
     }
   }
 
@@ -443,7 +443,7 @@ export function checkGuide(g) {
   });
 
   // ---- steps the 3D view cannot show: nothing new arrives, moves into place or turns
-  const shown = new Set([...g.panels.map(p => p.step), ...g.hardware.flatMap(h => [h.step, h.turn_step]), ...(g.groups || []).map(gr => gr.until), g.scene?.wall_step]);
+  const shown = new Set([...g.panels.map(p => p.step), ...g.hardware.flatMap(h => [h.step, h.turn_step]), ...(g.groups || []).flatMap(gr => [gr.until, gr.from]), g.scene?.wall_step]);
   g.steps.forEach((st, i) => {
     if (!shown.has(i + 1)) say('warn', 'step-empty', i + 1, 'Nothing changes in the 3D view in this step. Follow the text and the paper manual.');
   });

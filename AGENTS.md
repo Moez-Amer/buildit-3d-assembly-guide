@@ -146,8 +146,9 @@ HTTPS is required for getUserMedia (live camera) on phones.
 - Manual next to each step (7 Nov 2026): scans keep their manual in `server/data/pages/<id>/` (the PDF, or page JPEGs when
   the browser made them from a PDF; photos are not stored, their order is not page order). Guide field `manual`.
   The step card shows "Compare with the manual · page N" (`web/src/manual.js` renders the PDF page with pdf.js).
-- Working positions: guide `groups:[{key, panels, until, rot, pos?}]` = boards built together in another pose (lying flat, on
-  the back) from each board's step until `until`; the viewer turns the group as one and sets it on the floor. Turning over or
+- Working positions: guide `groups:[{key, panels, until, rot, pos?, from?}]` = boards built together in another pose (lying flat, on
+  the back) from each board's step (or from `from`, 20 Dec 2026: a piece built standing and turned over later, such as a
+  cabinet laid upside down for its castors) until `until`; the viewer turns the group as one and sets it on the floor. Turning over or
   standing up (group to group, group to final place) moves the group as one body about its centre, lifted clear of the floor;
   the boards share one start time (per-step `delays` in Viewer.js). The example bookcase is built this way since 27 Nov 2026
   (on its side, then on its front for the back board, stood up in step 8 of 10).
