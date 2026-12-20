@@ -126,9 +126,10 @@ function camCandidates(g) {
 function rollCandidates(g, issue) {
   const h = g.hardware.find(x => x.key === issue.refs[0]);
   if (!h) return [];
+  const why = issue.code === 'wall-turned' ? 'it reaches the wall' : 'its screws go through it';
   return [90, 180, 270].map(t => {
     const roll = (((h.roll || 0) + t) % 360 + 360) % 360;
-    return { say: `${g.parts[h.part].name} ${h.key}: turned ${t}° about ${h.dir} so its screws go through it`, apply: c => { c.hardware.find(x => x.key === h.key).roll = roll; return c; } };
+    return { say: `${g.parts[h.part].name} ${h.key}: turned ${t}° about ${h.dir} so ${why}`, apply: c => { c.hardware.find(x => x.key === h.key).roll = roll; return c; } };
   });
 }
 
@@ -153,9 +154,9 @@ export function autoFix(guide, { rounds = 3 } = {}) {
   }
   for (let r = 0; r < rounds; r++) {
     let changed = false;
-    for (const issue of issues.filter(i => ['overlap', 'hw-no-partner', 'fitting-turned'].includes(i.code))) {
+    for (const issue of issues.filter(i => ['overlap', 'hw-no-partner', 'fitting-turned', 'wall-turned'].includes(i.code))) {
       if (!issues.some(i => sameIssue(i, issue))) continue; // fixed by an earlier change
-      const tries = issue.code === 'overlap' ? overlapCandidates(g, issue) : issue.code === 'fitting-turned' ? rollCandidates(g, issue) : hardwareCandidates(g, issue);
+      const tries = issue.code === 'overlap' ? overlapCandidates(g, issue) : ['fitting-turned', 'wall-turned'].includes(issue.code) ? rollCandidates(g, issue) : hardwareCandidates(g, issue);
       for (const t of tries) {
         const g2 = t.apply(structuredClone(g)), i2 = checkGuide(g2);
         if (!i2.some(i => sameIssue(i, issue)) && better(i2, issues)) { g = g2; issues = i2; fixes.push(t.say); changed = true; break; }

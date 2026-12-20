@@ -111,6 +111,8 @@ HTTPS is required for getUserMedia (live camera) on phones.
   the boards it stands on; groups and everything after `scene.wall_step` are left out; one line per stretch of steps).
   Fittings put in from underneath while the piece stands (`from-below`, 19 Dec 2026: pointing down, within 200 mm of the
   floor, in the pose of the board's group at that step): manuals turn the piece over, so the repair adds or changes a group.
+  A bracket fitted in the wall step that does not reach the wall behind the piece (`wall-turned`, 20 Dec 2026: ANDREA's
+  anti-tip bracket hung inside the cabinet, its wall arm towards the front); autofix turns it until it reaches.
   Shaped and tilted parts are tested on their real surfaces by `web/src/collide.js` (surface samples + signed distance per
   primitive; side test for thin grilles/domes). Overlaps that are meant (pole in socket, shaft in hub) are declared with
   panel `into: [keys]`; open grille centres with `hole`.

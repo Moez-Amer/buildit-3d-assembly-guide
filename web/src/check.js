@@ -394,6 +394,23 @@ export function checkGuide(g) {
       say('warn', 'fitting-turned', f.step, `A ${P[f.part].name} on ${f.panel} is drawn turned: ${own.length - now} of the ${own.length} screws that hold it (${own.map(s => s.key).join(', ')}) do not go through it. Turned ${fit.t}° about ${f.dir} they all do: set its "roll" to ${fit.roll}.`, [f.key]);
   }
 
+  // ---- a bracket that fixes the piece to the wall (scene.wall_step; the viewer draws the wall behind the piece's back)
+  // must reach the wall. One whose wall arm hangs inside the piece is drawn turned round (ANDREA's anti-tip bracket).
+  const wallStep = g.scene?.wall_step;
+  if (wallStep && boards.length) {
+    const back = Math.min(...boards.map(b => b.min[2]));
+    const reach = (f, roll) => Math.min(...footprint(f, roll).flatMap(bx => [bx.min[2], bx.max[2]].flatMap(z =>
+      [bx.min[0], bx.max[0]].flatMap(x => [bx.min[1], bx.max[1]].map(y => byKey[f.panel].toWorld(add(f.at, [x, y, z]))[2]))))) - back;
+    const WALL = /\bwall\b|anti[- ]?tip|tip[- ]?over|tipping/i;
+    for (const f of shapedFits) {
+      if (f.step !== wallStep || !(P[f.part].kind === 'bracket' || WALL.test(`${P[f.part].name} ${P[f.part].look || ''}`))) continue;
+      const now = reach(f, f.roll || 0);
+      if (now <= 20) continue;
+      const fit = [90, 180, 270].map(t => ({ t, roll: (((f.roll || 0) + t) % 360 + 360) % 360 })).find(r => reach(f, r.roll) <= 20);
+      if (fit) say('warn', 'wall-turned', f.step, `The ${P[f.part].name} on ${f.panel} does not reach the wall: it stops ${r1(now)} mm in front of the piece's back. Turned ${fit.t}° about ${f.dir} it reaches the wall: set its "roll" to ${fit.roll}.`, [f.key]);
+    }
+  }
+
   // ---- steps: what goes in must be in that step's "take these parts" list
   g.steps.forEach((st, i) => {
     const n = i + 1, need = Object.fromEntries(st.need);

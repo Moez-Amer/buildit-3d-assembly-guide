@@ -57,3 +57,32 @@ test('the hardware models have a piece for every style the format allows', () =>
     for (const [k, vals] of Object.entries(opts)) for (const v of vals) assert.ok(styled.has(`${kind} ${k}=${v}`), `${kind} ${k}=${v}`);
   }
 });
+
+test('a wall bracket whose wall arm hangs inside the piece is reported and turned round', async () => {
+  const { checkGuide } = await import('../web/src/check.js');
+  const { autoFix } = await import('../web/src/autofix.js');
+  // ANDREA's anti-tip bracket as the scan drew it: a long arm under the top panel, the wall arm at its +z end
+  const shape = [
+    { type: 'plate', plane: 'xz', thick: 2, at: [0, 1, 0], outline: [[-10, -22], [10, -22], [10, 55], [-10, 55]] },
+    { type: 'plate', plane: 'xy', thick: 2, at: [0, 0, 54], outline: [[-10, 0], [10, 0], [10, 32], [-10, 32]] },
+  ];
+  const make = (dir, at, roll) => normalizeGuide({
+    product: 'Cabinet', scene: { wall_step: 2 },
+    parts: {
+      S: { name: 'Side', qty: 2, kind: 'panel', size_mm: [16, 700, 300] }, T: { name: 'Top', qty: 1, kind: 'panel', size_mm: [600, 16, 300] },
+      q: { name: 'Anti-tip wall bracket', qty: 1, kind: 'bracket', shape }, s: { name: 'Screw', qty: 1, kind: 'screw', len_mm: 16, d_mm: 4 },
+    },
+    panels: [{ key: 'S1', part: 'S', pos: [8, 350, 150], step: 1 }, { key: 'S2', part: 'S', pos: [592, 350, 150], step: 1 },
+      { key: 'T', part: 'T', pos: [300, 708, 150], step: 1 }],
+    hardware: [{ part: 'q', panel: 'T', at, dir, step: 2, roll }, { part: 's', panel: 'T', at, dir, step: 2 }],
+    steps: [{ title: 'Build', text: '', need: [['S', 2], ['T', 1]] }, { title: 'Fix to the wall', text: '', need: [['q', 1], ['s', 1]] }],
+  });
+  const wall = g => checkGuide(g).filter(i => i.code === 'wall-turned');
+  const turned = make('-y', [0, -8, -95], 0);
+  assert.equal(wall(turned).length, 1);
+  assert.match(wall(turned)[0].msg, /set its "roll" to 180/);
+  const fixed = autoFix(turned).guide;
+  assert.equal(fixed.hardware.find(h => h.part === 'q').roll, 180);
+  assert.equal(wall(fixed).length, 0);
+  assert.equal(wall(make('-y', [0, -8, -95], 180)).length, 0);
+});
