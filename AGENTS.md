@@ -159,6 +159,17 @@ HTTPS is required for getUserMedia (live camera) on phones.
   hinge_plate; each form under 2,000 triangles). Viewer axes, mm, built along +x; children "head"/"shaft" scale with d_mm/len_mm;
   a child with a `style` property ("mount=clip-on") is kept only when the part's style says so; materials are
   names swapped for the viewer's own. parts3d.js loads it (`hardwareReady`) and falls back to the built-in models.
+  Helpers in `assets/blender/lib.py`; picked fitting models in `assets/blender/fittings/<kind>.py` (loaded by hardware.py).
+- Fitting models (20 Dec 2026, `docs/fitting-models.md`): one model per kind of special fitting, with settings, listed in
+  `web/src/fittings-data.js` (read through `web/src/fittings.js`; guide.js HW_KINDS, the viewer, the check, sub-step
+  words and the prompt all follow it). Forms = visible differences (`style`, one piece per value, first = default);
+  sizes = `len_mm` stretches pieces with role `mid` along the model's `along` axis and moves `end_a`/`end_b`, `d_mm`
+  scales `head`; fine detail is ignored. The scan uses a model only when outline, hole pattern and size match, else it
+  traces a shape. A model that does not turn itself lies like a traced shape (`familyAxes`: +x out of the surface).
+  New models: `node scripts/fittings.mjs missing` (the to-do list) → `build <guide> <part>` (the scan model writes Blender
+  code; each try is checked, run in a sandbox with no network or home folder and rendered into an HTML report) → a person
+  picks one with `approve <kind> <try>` (rebuilds hardware.glb in the sandbox, runs the tests) → `use <guide> <part>
+  <kind> --copy|--apply`. `try <kind> <code.py>` checks hand-written code without AI. Output in `server/data/fittings/`.
   The viewer builds one model per part and copies it (shared geometry), and shares materials per part+step:
   the 74-step test manual went from 1,829 to 935 draw calls and 1,788 to 257 geometries.
 - `web/src/actualSize.js`: true-size SVG profiles per hardware kind
@@ -288,7 +299,7 @@ Millimetres. World axes: x = left→right, y = up from the floor, z = back(0)→
   the actual-size view). A washer at the same panel/at/dir as a screw is stacked under its head.
 - Cup hinges (20 Dec 2026, after Astra drew ANDREA's hinge differently in every scan): kinds `hinge` (at = cup centre on
   the door's inside face; the door gets its 35 mm hole) and `hinge_plate`, always the ready-made Blender model, never a
-  traced shape (normalizeGuide drops it). The part's `style` picks the form the manual draws (`STYLES` in guide.js):
+  traced shape (normalizeGuide drops it). The part's `style` picks the form the manual draws (`STYLES`, from fittings-data.js):
   hinge `mount` slide-on|clip-on, `flange` plate|round; plate `mount`, `plate` cross|straight. They turn themselves
   (`fittingQuat`, roll unused): the arm to the door's nearest edge, the plate's back away from the side panel's nearest
   edge. The viewer slides the hinge's arm sideways onto its plate in the finished piece, so full-overlay and inset doors
