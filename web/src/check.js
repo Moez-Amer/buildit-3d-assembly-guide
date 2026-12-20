@@ -1,7 +1,7 @@
 // Geometry and count checks for a normalized guide. Shared by server (repair pass) and client (warnings).
 // Each issue: { level: 'error'|'warn'|'info', code, step: 1-based step or null, msg, refs: [keys] }.
 // error = the 3D model is certainly inconsistent; warn = probably wrong; info = worth a look.
-import { PANEL, rotate, shapeBoxes, isBoard } from './guide.js';
+import { PANEL, rotate, shapeBoxes, isBoard, shapeToBoard } from './guide.js';
 import { solidOf, contact } from './collide.js';
 
 const TOUCH = 3;      // mm: boards closer than this count as touching
@@ -353,6 +353,46 @@ export function checkGuide(g) {
   }
   for (const l of camLocks) if (!usedLocks.has(l.key) && g.hardware.some(h => P[h.part].kind === 'cam_screw'))
     say('warn', 'cam-unpaired', l.step, `A ${P[l.part].name} on board ${l.panel} has no cam screw to grab.`, [l.key]);
+
+  // ---- a fitting drawn from its own shape lies the way shapeToBoard says (the viewer draws it so): the screws that hold
+  // it must go through it. If they only do when it is turned a quarter or half turn about its dir, it is drawn turned
+  // (a bar handle standing up while its two screws sit side by side).
+  const footprint = (f, roll) => {
+    const map = shapeToBoard(f.dir, roll);
+    return shapeBoxes(P[f.part].shape).map(bx => {
+      const c = [];
+      for (const x of [bx.min[0], bx.max[0]]) for (const y of [bx.min[1], bx.max[1]]) for (const z of [bx.min[2], bx.max[2]]) c.push(map([x, y, z]));
+      return { min: [0, 1, 2].map(i => Math.min(...c.map(q => q[i]))), max: [0, 1, 2].map(i => Math.max(...c.map(q => q[i]))) };
+    });
+  };
+  const shapedFits = g.hardware.filter(h => P[h.part].shape && isFitting(P[h.part]) && byKey[h.panel]);
+  const flat = (a, b, ax) => Math.hypot(...[0, 1, 2].filter(i => i !== ax).map(i => a[i] - b[i]));
+  const heldBy = new Map(shapedFits.map(f => [f, []]));
+  for (const s of g.hardware) {
+    if (!FASTENERS.includes(P[s.part].kind)) continue;
+    // a screw belongs to the nearest shaped fitting on its board, on the same face or coming through from the other one
+    let best = null, dist = Infinity;
+    for (const f of shapedFits) {
+      const ax = AX[f.dir][0];
+      if (f.panel !== s.panel || AX[s.dir][0] !== ax) continue;
+      const d = flat(s.at, f.at, ax);
+      if (d < reachOf(P[f.part]) && d < dist) { best = f; dist = d; }
+    }
+    if (best) heldBy.get(best).push(s);
+  }
+  for (const [f, screws] of heldBy) {
+    const ax = AX[f.dir][0];
+    const lands = (fp, s) => fp.some(bx => [0, 1, 2].every(i => i === ax || (s.at[i] - f.at[i] > bx.min[i] - 2 && s.at[i] - f.at[i] < bx.max[i] + 2)));
+    const turns = [0, 90, 180, 270].map(t => ({ t, roll: (((f.roll || 0) + t) % 360 + 360) % 360, fp: null }));
+    for (const r of turns) r.fp = footprint(f, r.roll);
+    // screws that go through it in some turn (a joining screw that misses it in every turn is not one of its screws)
+    const own = screws.filter(s => turns.some(r => lands(r.fp, s)));
+    if (own.length < 2) continue;
+    const count = r => own.filter(s => lands(r.fp, s)).length;
+    const now = count(turns[0]), fit = turns.slice(1).find(r => count(r) === own.length);
+    if (fit && now < own.length)
+      say('warn', 'fitting-turned', f.step, `A ${P[f.part].name} on ${f.panel} is drawn turned: ${own.length - now} of the ${own.length} screws that hold it (${own.map(s => s.key).join(', ')}) do not go through it. Turned ${fit.t}° about ${f.dir} they all do: set its "roll" to ${fit.roll}.`, [f.key]);
+  }
 
   // ---- steps: what goes in must be in that step's "take these parts" list
   g.steps.forEach((st, i) => {

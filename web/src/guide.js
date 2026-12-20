@@ -13,7 +13,12 @@
 //             shape (optional): list of primitives in the part's own coordinates. On a panel: without it the part
 //             is a plain box of size_mm; with it, size_mm is computed from the shape and the shape is re-centred.
 //             On hardware: drawn instead of the built-in model, standing on the surface it goes into: origin at the
-//             point "at", +y pointing out of the surface (the way "dir" points), -y into the board.
+//             point "at", +y pointing out of the surface (the way "dir" points), -y into the board. x and z: drawn as if
+//             the surface faced up, with the board's own x and z, then turned the shortest way so +y points along dir
+//             (shapeToBoard below; the viewer and the check both use it). So on a front or back face (dir ±z) x still
+//             runs across the board and z runs along its height (+z points down on +z, up on -z); on a side face
+//             (±x) z still runs front to back and x along the height (+x points down on +x, up on -x); underneath (-y)
+//             z stays and x is reversed. roll turns the shape about dir (degrees, counter-clockwise seen from outside).
 //               {type:"box", at, size, rot?, r?}          r = corner radius (cushions, rounded edges)
 //               {type:"cyl", from, to, d, d2?}             rod, round leg, disc; d2 = diameter at "to" (taper)
 //               {type:"tube", path:[[x,y,z],..], d, bend?, square?}   bent round (or square) tube along a path
@@ -107,6 +112,25 @@ export function rotate(v, rotDeg) {
   [x, z] = [x * Math.cos(b) + z * Math.sin(b), -x * Math.sin(b) + z * Math.cos(b)];
   [y, z] = [y * Math.cos(a) - z * Math.sin(a), y * Math.sin(a) + z * Math.cos(a)];
   return [x, y, z];
+}
+
+// a hardware shape's own axes on each face: where its x, y and z go, in the board's coordinates (see the notes above)
+const SHAPE_AXES = {
+  '+y': [[1, 0, 0], [0, 1, 0], [0, 0, 1]], '-y': [[-1, 0, 0], [0, -1, 0], [0, 0, 1]],
+  '+x': [[0, -1, 0], [1, 0, 0], [0, 0, 1]], '-x': [[0, 1, 0], [-1, 0, 0], [0, 0, 1]],
+  '+z': [[1, 0, 0], [0, 0, 1], [0, -1, 0]], '-z': [[1, 0, 0], [0, 0, -1], [0, 1, 0]],
+};
+/** Where a hardware shape's x, y and z axes point on the board, for a piece facing dir and turned by roll degrees. */
+export function shapeAxes(dir, roll = 0) {
+  const [X, Y, Z] = SHAPE_AXES[dir] || SHAPE_AXES['+y'], a = (roll * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  // turned about its own y (out of the surface) first: x → (c, 0, -s), z → (s, 0, c) in its own axes
+  const mix = (u, v, p, q) => u.map((_, i) => p * u[i] + q * v[i]);
+  return [mix(X, Z, c, -s), Y, mix(X, Z, s, c)];
+}
+/** A point or vector in a hardware shape's own coordinates → board coordinates, relative to the piece's "at". */
+export function shapeToBoard(dir, roll = 0) {
+  const [X, Y, Z] = shapeAxes(dir, roll);
+  return v => [0, 1, 2].map(i => v[0] * X[i] + v[1] * Y[i] + v[2] * Z[i]);
 }
 
 /** Undo rotate(v, rotDeg). */

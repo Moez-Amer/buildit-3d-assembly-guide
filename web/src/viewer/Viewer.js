@@ -5,7 +5,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
-import { makeMaterials, makeBody, makeHardware, makeTurnArrow, dirQuat, dirVec, snapToFace, washerThick, HOLE_FOR } from './parts3d.js';
+import { makeMaterials, makeBody, makeHardware, makeTurnArrow, dirQuat, shapeQuat, dirVec, snapToFace, washerThick, HOLE_FOR } from './parts3d.js';
 import { PANEL } from '../guide.js';
 import { splitStep, FASTENER } from '../substeps.js';
 
@@ -239,7 +239,10 @@ export class Viewer {
     // one model per part, copied for every piece: the copies share their geometry, so hundreds of screws stay light
     const models = {};
     const modelOf = part => { const t = models[part] ||= makeHardware(P[part].kind, this.M, { len: P[part].len_mm, d: P[part].d_mm }, P[part]); return { group: t.group.clone(true), spinnable: t.spinnable }; };
-    const quatOf = h => dirQuat(h.dir).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), (h.roll * PI) / 180));
+    // a piece with its own shape lies the way guide.js shapeAxes says (the check reads the same rule); the round
+    // built-in models only need their axis along dir, turned by roll
+    const quatOf = h => P[h.part].shape ? shapeQuat(h.dir, h.roll)
+      : dirQuat(h.dir).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), (h.roll * PI) / 180));
     // fittings with a form of their own (catches, hinge plates, runners, brackets): a screw that holds one goes through
     // its hole, so its head sits on the fitting, not on the board under it, where the fitting would hide it
     const fittings = guide.hardware.filter(h => P[h.part].shape || P[h.part].kind === 'bracket').map(h => {

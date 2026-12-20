@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { bladeDepth } from '../guide.js';
+import { bladeDepth, shapeAxes } from '../guide.js';
 
 const PI = Math.PI;
 
@@ -79,6 +79,13 @@ const FACE = { '+x': [0, 1], '-x': [0, -1], '+y': [1, 1], '-y': [1, -1], '+z': [
 export function dirQuat(dir) {
   const e = { '+x': [0, 0, 0], '-x': [0, PI, 0], '+y': [0, 0, PI / 2], '-y': [0, 0, -PI / 2], '+z': [0, -PI / 2, 0], '-z': [0, PI / 2, 0] }[dir] || [0, 0, 0];
   return new THREE.Quaternion().setFromEuler(new THREE.Euler(...e));
+}
+/** Turn of a hardware piece drawn from its own shape: the shape's axes go where shapeAxes (guide.js) says, the same rule
+ *  the check uses. makeHardware stands the shape along the group's +x, so its y is undone first. */
+export function shapeQuat(dir, roll = 0) {
+  const [X, Y, Z] = shapeAxes(dir, roll).map(v => new THREE.Vector3(...v));
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z))
+    .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), PI / 2));
 }
 export function dirVec(dir) { const [a, s] = FACE[dir] || FACE['+y']; const v = [0, 0, 0]; v[a] = s; return new THREE.Vector3(...v); }
 /** Put a point exactly on the given face of a box of size `size`. */

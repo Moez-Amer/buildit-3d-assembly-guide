@@ -122,6 +122,16 @@ function camCandidates(g) {
   return out;
 }
 
+/* A fitting drawn turned on its board: try the quarter and half turns about its dir (the check names the one that fits). */
+function rollCandidates(g, issue) {
+  const h = g.hardware.find(x => x.key === issue.refs[0]);
+  if (!h) return [];
+  return [90, 180, 270].map(t => {
+    const roll = (((h.roll || 0) + t) % 360 + 360) % 360;
+    return { say: `${g.parts[h.part].name} ${h.key}: turned ${t}° about ${h.dir} so its screws go through it`, apply: c => { c.hardware.find(x => x.key === h.key).roll = roll; return c; } };
+  });
+}
+
 /**
  * Try the safe corrections on a normalized guide.
  * Returns { guide, issues, fixes: [plain-language line per change] }. The input guide is not changed.
@@ -143,9 +153,9 @@ export function autoFix(guide, { rounds = 3 } = {}) {
   }
   for (let r = 0; r < rounds; r++) {
     let changed = false;
-    for (const issue of issues.filter(i => i.code === 'overlap' || i.code === 'hw-no-partner')) {
+    for (const issue of issues.filter(i => ['overlap', 'hw-no-partner', 'fitting-turned'].includes(i.code))) {
       if (!issues.some(i => sameIssue(i, issue))) continue; // fixed by an earlier change
-      const tries = issue.code === 'overlap' ? overlapCandidates(g, issue) : hardwareCandidates(g, issue);
+      const tries = issue.code === 'overlap' ? overlapCandidates(g, issue) : issue.code === 'fitting-turned' ? rollCandidates(g, issue) : hardwareCandidates(g, issue);
       for (const t of tries) {
         const g2 = t.apply(structuredClone(g)), i2 = checkGuide(g2);
         if (!i2.some(i => sameIssue(i, issue)) && better(i2, issues)) { g = g2; issues = i2; fixes.push(t.say); changed = true; break; }

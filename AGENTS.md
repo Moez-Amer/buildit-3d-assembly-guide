@@ -275,6 +275,11 @@ Millimetres. World axes: x = left→right, y = up from the floor, z = back(0)→
   `blades` (fan blades), `grille` (domed wire guard). Test guide: `server/data/guides/fantest.json`.
 - Hardware kinds added (4 Nov 2026): `knob`, `foot`, `cap`; an unknown kind or "other" is read from the part's name
   (`KIND_WORDS` in guide.js). Hardware parts may have a `shape` (standing on the surface, +y out of it), e.g. drawer runners.
+  Which way its x and z lie (20 Dec 2026, `shapeToBoard` in guide.js, used by the viewer and the check): they keep the
+  board's own axes where they can (front/back face: x across, +z down on +z and up on -z; side face: z front to back,
+  +x down on +x and up on -x; underneath: x reversed); `roll` turns it about dir. Before this the format did not say, and
+  the viewer stood ANDREA's bar handles on end. Check `fitting-turned` (warn): the screws that hold a shaped fitting only
+  go through it after a quarter or half turn; autofix tries those turns.
   The check gives an error for a part with no name and no kind, and a warning for fixings used in steps but never placed.
 - Hardware kinds added: `allen_bolt`, `washer`, `nut`; hardware parts may have `len_mm` / `d_mm` (drawn to size, also in
   the actual-size view). A washer at the same panel/at/dir as a screw is stacked under its head.
