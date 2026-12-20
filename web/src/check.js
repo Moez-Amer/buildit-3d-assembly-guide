@@ -106,9 +106,16 @@ export function checkGuide(g) {
     return Math.max(40, Math.hypot(far(0), far(2)) + 5);
   };
   const fittingPanels = boards.filter(b => P[b.p.part].fitting);
+  // a fitting that joins two boards (a flat hinge on the side panel whose other leaf is screwed to the door, an angle
+  // bracket) sits on one board in the guide: the screws in the other board hold it too, if they are within its reach
+  // and close to it (a long bar under a drawer bottom does not hold every screw in the drawer front)
+  let fitsWorld = null;
+  const nearFitting = (h, world) => (fitsWorld ||= g.hardware.filter(o => isFitting(P[o.part]) && byKey[o.panel] && AX[o.dir])
+    .map(o => ({ o, w: surfaceAt(o, byKey[o.panel]), r: Math.min(60, reachOf(P[o.part])) })))
+    .some(({ o, w, r }) => o.panel !== h.panel && o.step <= h.step && Math.hypot(...sub(w, world)) < r);
   const holdsFitting = (h, world, d, b) => FASTENERS.includes(P[h.part].kind) && (
     g.hardware.some(o => o !== h && o.panel === h.panel && isFitting(P[o.part]) && Math.hypot(...sub(o.at, h.at)) < reachOf(P[o.part])) ||
-    fittingPanels.some(o => o !== b && [0, 3].some(t => inside(o, add(world, scale(d, t)), 3))));
+    fittingPanels.some(o => o !== b && [0, 3].some(t => inside(o, add(world, scale(d, t)), 3))) || nearFitting(h, world));
   const surfaceAt = (h, b) => {
     const at = h.at.slice(), [ax, s] = AX[h.dir];
     if (!b.shaped) at[ax] = s * b.size[ax] / 2;

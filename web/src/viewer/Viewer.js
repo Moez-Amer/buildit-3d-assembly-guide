@@ -143,9 +143,14 @@ export class Viewer {
     // furniture from another box (in_box false) is not unpacked: it has no place on the floor
     const order = panels.filter(it => P[it.p.part].in_box !== false).sort((a, b) => a.p.step - b.p.step);
     for (const it of order) {
-      // lay it flat with its busiest face up
-      const counts = {}; holesOf[it.p.key].forEach(h => (counts[h.face] = (counts[h.face] || 0) + 1));
-      guide.hardware.filter(h => h.panel === it.p.key).forEach(h => (counts[h.dir] = (counts[h.dir] || 0) + 3));
+      // lay it flat with its busiest face up: the face that gets fittings while the board still lies here (the castors a
+      // bottom board gets once the piece is built do not count, or it would lie with its connectors in the floor)
+      const counts = {}, mine = guide.hardware.filter(h => h.panel === it.p.key), early = mine.filter(h => h.step <= it.p.step);
+      if (early.length) early.forEach(h => (counts[h.dir] = (counts[h.dir] || 0) + 1));
+      else {
+        holesOf[it.p.key].forEach(h => (counts[h.face] = (counts[h.face] || 0) + 1));
+        mine.forEach(h => (counts[h.dir] = (counts[h.dir] || 0) + 3));
+      }
       // shaped parts (frames, seats) stand upright as they are built, which is easiest to recognise;
       // flat ones (grilles, blades, table tops) lie on their thin side so they do not hide the parts behind them
       const thin = it.size.indexOf(Math.min(...it.size)), flat = it.size[thin] < 0.35 * Math.max(...it.size);
@@ -279,14 +284,41 @@ export class Viewer {
       return { h, g, at: atOf(h) };
     });
     const ray = new THREE.Raycaster();
-    // how far the screw head is lifted, and which fitting it holds (it goes in with that fitting in a sub-step)
+    // the height of a fitting's surface above the board along a line through p (null: the line misses it)
+    const heightAt = (g, p, out) => {
+      ray.set(p.clone().addScaledVector(out, 200), out.clone().negate());
+      const hit = ray.intersectObject(g, true).find(x => x.object.isMesh);
+      return hit && hit.distance < 200 && 200 - hit.distance < 80 ? 200 - hit.distance : null;
+    };
+    // how far the screw head is lifted, and which fitting it holds (it goes in with that fitting in a sub-step).
+    // A screw goes through the fitting's own hole, and a fitting drawn with its holes has nothing solid on the screw's
+    // line: then the head sits on the rim around the hole (the lowest surface found a few mm out from the line)
     const onFitting = (h, at) => {
-      const out = dirVec(h.dir); let lift = 0, key = null;
+      const out = dirVec(h.dir), P0 = new THREE.Vector3(...at);
+      const u = Math.abs(out.x) > 0.5 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0), w = out.clone().cross(u);
+      let lift = 0, key = null;
       for (const f of fittings) {
         if (f.h === h || f.h.panel !== h.panel || f.h.dir !== h.dir || Math.hypot(...f.at.map((v, i) => v - at[i])) > 400) continue;
-        ray.set(new THREE.Vector3(...at).addScaledVector(out, 200), out.clone().negate());
-        const hit = ray.intersectObject(f.g, true).find(x => x.object.isMesh);
-        if (hit && hit.distance < 200 && 200 - hit.distance < 80 && 200 - hit.distance > lift) { lift = 200 - hit.distance; key = f.h.key; }
+        let top = heightAt(f.g, P0, out);
+        for (let r = 4; top == null && r <= 7; r += 3) {
+          const rim = [];
+          for (let a = 0; a < 8; a++) {
+            const t = (a * PI) / 4, y = heightAt(f.g, P0.clone().addScaledVector(u, r * Math.cos(t)).addScaledVector(w, r * Math.sin(t)), out);
+            if (y != null) rim.push(y);
+          }
+          if (rim.length >= 3) top = Math.min(...rim);
+        }
+        if (top != null && top > lift) { lift = top; key = f.h.key; }
+      }
+      // a screw put in from the other side of the board (a handle screwed on from inside the door): it holds the fitting
+      // its tip reaches, and its head stays on its own face
+      if (!key) {
+        const ax = 'xyz'.indexOf(h.dir[1]), thick = sizeOf[h.panel]?.[ax], len = P[h.part].len_mm;
+        if (thick && !(len && len < thick)) {
+          const far = P0.clone().addScaledVector(out, -thick), back = out.clone().negate(), opp = (h.dir[0] === '+' ? '-' : '+') + h.dir[1];
+          const f = fittings.find(f => f.h.panel === h.panel && f.h.dir === opp && Math.hypot(...f.at.map((v, i) => v - at[i])) < 400 && heightAt(f.g, far, back) != null);
+          if (f) key = f.h.key;
+        }
       }
       return { lift, key };
     };
@@ -343,6 +375,7 @@ export class Viewer {
     const turnSteps = {};
     this.objs.forEach(o => { if (o.turnStep && !turnSteps[o.turnStep]) turnSteps[o.turnStep] = o; });
     this.turnArrows = Object.entries(turnSteps).map(([s, o]) => { const a = makeTurnArrow(this.M); o.group.add(a); return { s: +s, a, o }; });
+    this.planSwings(panels, finalOf, atOf);
 
     this.planSteps();
     this.setStep(0, true);
@@ -396,6 +429,44 @@ export class Viewer {
   }
 
   /** Furniture from another box: drawn light and see-through with its outline, so the parts from this box stand out. */
+  /** A door that gets fittings on its inside face once it is hung (the hinge screws into the door, a handle screwed from
+   *  behind) stands open in those steps, turned 90° about its hinge edge, as a manual draws it; in the next step it is
+   *  shut. A door: a board at the front of the piece, facing forward, with a hinge on it or on a board next to it.
+   *  Sets o.swing = {steps, R, shift} (the turn in the door's own axes, about the line of its hinge edge). */
+  planSwings(panels, finalOf, atOf) {
+    const P = this.guide.parts, HINGE = /hinge|scharnier|charni[eè]re/i;
+    const hinges = this.guide.hardware.filter(h => finalOf[h.panel] && (P[h.part].kind === 'hinge' || (P[h.part].kind !== 'hinge_plate' && HINGE.test(P[h.part].name || ''))))
+      .map(h => ({ h, w: new THREE.Vector3(...atOf(h)).applyMatrix4(finalOf[h.panel]) }));
+    if (!hinges.length) return;
+    const mid = this.finalBox.getCenter(new THREE.Vector3()), front = this.finalBox.max.z;
+    for (const it of panels) {
+      const o = this.byKey[it.p.key], half = it.size.map(v => v / 2), t = it.size.indexOf(Math.min(...it.size));
+      if (!o || o.context || P[it.p.part].shape) continue;
+      const normal = new THREE.Vector3().setComponent(t, 1).applyQuaternion(it.Q);
+      if (Math.abs(normal.z) < 0.9 || it.p.pos[2] + half[t] < front - 40) continue;
+      const inv = finalOf[it.p.key].clone().invert();
+      const near = hinges.map(x => ({ x, l: x.w.clone().applyMatrix4(inv) }))
+        .filter(({ x, l }) => x.h.panel === it.p.key || [0, 1, 2].every(i => Math.abs(l.getComponent(i)) < half[i] + 60));
+      if (!near.length) continue;
+      // the inside face looks toward the middle of the piece
+      const inSign = mid.clone().applyMatrix4(inv).getComponent(t) >= 0 ? 1 : -1, inside = (inSign > 0 ? '+' : '-') + 'xyz'[t];
+      const steps = new Set(this.guide.hardware.filter(h => h.panel === it.p.key && h.step >= it.p.step && h.dir === inside).map(h => h.step));
+      if (!steps.size) continue;
+      // the hinge edge: the door's edge nearest its hinges; the door turns about that edge's line on the inside face,
+      // outward, away from the piece
+      let best = null;
+      for (const k of [0, 1, 2]) if (k !== t) for (const sg of [-1, 1]) {
+        const d = near.reduce((a, { l }) => a + Math.abs(l.getComponent(k) - sg * half[k]), 0) / near.length;
+        if (!best || d < best.d) best = { d, k, sg };
+      }
+      const axis = new THREE.Vector3().setComponent(3 - t - best.k, 1);
+      const pivot = new THREE.Vector3().setComponent(best.k, best.sg * half[best.k]).setComponent(t, inSign * half[t]);
+      const out = new THREE.Vector3().setComponent(t, -inSign);
+      const R = new THREE.Quaternion().setFromAxisAngle(axis, axis.clone().cross(pivot.clone().negate()).dot(out) >= 0 ? PI / 2 : -PI / 2);
+      o.swing = { steps, R, shift: pivot.clone().sub(pivot.clone().applyQuaternion(R)) };
+    }
+  }
+
   seeThrough(o) {
     const M = (this.ctxMats ||= {
       body: new THREE.MeshStandardMaterial({ color: '#ECE7DD', roughness: 1, transparent: true, opacity: 0.42, depthWrite: false }),
@@ -535,7 +606,9 @@ export class Viewer {
       cam.wide = this.camFrom(fbox.clone().union(this.boxOf(near)), dir, 1.1);
     }
     const kfAt = o => o.kfs.find(k => k.s === s) || o.kfs[o.kfs.length - 1];
-    if (s > 0 && pl.moving.length) cam.wide = this.camFrom(this.boxOf(placed), new THREE.Vector3(0.75, 0.48, 0.85).add(pl.moving.some(o => kfAt(o).P.z < this.finalBox.min.z + 10) ? new THREE.Vector3(-1.4, 0, -1.6) : new THREE.Vector3()), 1.05);
+    // a back board that comes in is watched from behind; not when the whole piece turns or stands up with its back in it
+    const fromBack = pl.moving.some(o => !kfAt(o).rigid && kfAt(o).P.z < this.finalBox.min.z + 10);
+    if (s > 0 && pl.moving.length) cam.wide = this.camFrom(this.boxOf(placed), new THREE.Vector3(0.75, 0.48, 0.85).add(fromBack ? new THREE.Vector3(-1.4, 0, -1.6) : new THREE.Vector3()), 1.05);
     // the whole piece as it stands after this step (the landing preview keeps it in view at every step)
     const standing = this.objs.filter(o => o.kind === PANEL && o.group.visible);
     cam.whole = this.camFrom(this.boxOf(standing.length ? standing : all), new THREE.Vector3(0.75, 0.5, 0.95), 1.08);
@@ -543,7 +616,14 @@ export class Viewer {
     const view = this.wideOnly ? cam.whole : cam.detail || cam.wide; // the view the tags are first seen in
     const eye = view.target.clone().add(view.dir.clone().multiplyScalar((view.r / Math.tan((this.cam.fov * PI) / 360)) * 1.05));
     const boards = this.objs.filter(o => o.kind === PANEL && o.group.visible), boxes = new Map(boards.map(o => [o, new THREE.Box3().setFromObject(o.inner)]));
-    for (const l of pl.labels) if (l.o.kind === PANEL && l.o.group.visible) l.anchor = this.anchorFor(l.o, eye, boards.filter(x => x !== l.o).map(x => boxes.get(x)));
+    for (const l of pl.labels) {
+      if (l.o.kind !== PANEL || !l.o.group.visible) continue;
+      const a = this.anchorFor(l.o, eye, boards.filter(x => x !== l.o).map(x => boxes.get(x)));
+      l.anchor = a.at; l.hidden = s > 0 && !a.seen;
+    }
+    // a board the view cannot see at all (a drawer inside the closed cabinet) gets no tag: it would float on the board in
+    // front of it and name that one wrongly. Unless that leaves no board tag at all
+    if (pl.labels.some(l => l.o.kind === PANEL && l.hidden) && !pl.labels.some(l => l.o.kind === PANEL && l.anchor && !l.hidden)) pl.labels.forEach(l => (l.hidden = false));
   }
   /** The sub-steps of step s for the step panel: [{title, short, need, parts (put in), turns (cam locks tightened)}];
    *  one entry with title null when it is not split. */
@@ -562,19 +642,27 @@ export class Viewer {
     const shown = m => { for (let x = m; x; x = x.parent) if (!x.visible) return false; return true; };
     const ray = new THREE.Raycaster(), offs = [0, -0.3, 0.3];
     let best = null;
-    for (const u of offs) for (const w of offs) {
-      const p = c.clone();
-      p.setComponent(ax[0], c.getComponent(ax[0]) + u * s.getComponent(ax[0]));
-      p.setComponent(ax[1], c.getComponent(ax[1]) + w * s.getComponent(ax[1]));
+    const tryAt = (p, cost) => {
       ray.set(eye, p.clone().sub(eye).normalize());
       const hit = ray.intersectObjects(this.root.children, true).find(h => h.object.isMesh && shown(h.object));
       let owner = hit?.object; while (owner && !owner.userData.obj) owner = owner.parent;
       const seen = owner?.userData.obj === o;
       const clear = others.length ? Math.min(0.25, ...others.map(ob => ob.distanceToPoint(p))) : 0.25;
-      const score = (seen ? 10 : 0) + clear * 8 - (Math.abs(u) + Math.abs(w)) * 0.5;
-      if (!best || score > best.score) best = { score, p };
+      const score = (seen ? 10 : 0) + clear * 8 - cost;
+      if (!best || score > best.score) best = { score, p, seen };
+    };
+    for (const u of offs) for (const w of offs) {
+      const p = c.clone();
+      p.setComponent(ax[0], c.getComponent(ax[0]) + u * s.getComponent(ax[0]));
+      p.setComponent(ax[1], c.getComponent(ax[1]) + w * s.getComponent(ax[1]));
+      tryAt(p, (Math.abs(u) + Math.abs(w)) * 0.5);
     }
-    return o.group.worldToLocal(best.p.clone());
+    // a hollow part (a folded drawer body, a frame) has nothing in its middle: try its walls before calling it hidden
+    if (!best.seen) for (let i = 0; i < 3; i++) for (const d of [-0.47, 0.47]) {
+      const p = c.clone(); p.setComponent(i, c.getComponent(i) + d * s.getComponent(i));
+      tryAt(p, 1);
+    }
+    return { at: o.group.worldToLocal(best.p.clone()), seen: best.seen };
   }
   boxOf(objs) { const b = new THREE.Box3(); objs.forEach(o => b.expandByObject(o.group)); return b.isEmpty() ? new THREE.Box3(new THREE.Vector3(-0.3, 0, -0.3), new THREE.Vector3(0.3, 0.6, 0.3)) : b; }
   camFrom(box, dir, pad, minR = 0.12) {
@@ -623,12 +711,15 @@ export class Viewer {
         o.group.quaternion.copy(prev ? prev.Q : k.Q).slerp(k.Q, q);
         o.inner.rotation.x = o.spinnable ? (1 - p) * 6 * PI : 0;
       } else { o.group.position.copy(k.P); o.group.quaternion.copy(k.Q); o.inner.rotation.x = 0; }
+      // a door being worked on from the inside stands open (planSwings), once it hangs in its place
+      const open = o.swing && idx > 0 && !this.finished && o.swing.steps.has(s);
+      if (open) { o.group.position.add(_mid.copy(o.swing.shift).applyQuaternion(o.group.quaternion)); o.group.quaternion.multiply(o.swing.R); }
       if (o.turnStep) {
         const t = s !== o.turnStep ? s > o.turnStep : o.tsub !== j ? o.tsub < j : null;
         const tp = t != null ? +t : this.RM ? 1 : ease(Math.min(1, Math.max(0, (el - o.tdelay) / DUR)));
         o.inner.rotation.x = -PI * tp;
       }
-      if (o.ghost) o.ghost.visible = isNew && s === o.kfs[o.kfs.length - 1].s && !this.RM && oel < delay + DUR * 0.98;
+      if (o.ghost) o.ghost.visible = isNew && !open && s === o.kfs[o.kfs.length - 1].s && !this.RM && oel < delay + DUR * 0.98;
     }
     (this.turnArrows || []).forEach(t => (t.a.visible = t.s === s && t.o.tsub === j));
     if (this.wall) this.wall.visible = s >= this.guide.scene.wall_step;
@@ -777,6 +868,7 @@ export class Viewer {
     this.buildDims(); this.buildPaths();
     if (!this.showLabels || !this.plan || this.finished) return;
     for (const l of this.pl.labels) {
+      if (l.hidden) continue;
       const el = document.createElement('div');
       el.className = 'lab' + (l.isNew ? ' new' : '') + (l.big ? ' big' : ''); el.textContent = l.text;
       this.labelsEl.append(el); this.labelEls.push({ el, o: l.o, anchor: l.anchor });
