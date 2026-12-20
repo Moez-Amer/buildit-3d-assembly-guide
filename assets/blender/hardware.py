@@ -8,6 +8,9 @@
 # - built along +x: x > 0 is outside the board (the head), x < 0 goes into the hole; origin = the board surface
 # - children named "head" scale evenly with the diameter; children named "shaft" stretch along x with the length
 #   and across with the diameter; "body" keeps its size. d0 / l0 (custom properties) = the size it is drawn at
+# - "arm" keeps its size too; the viewer slides it sideways to meet the mounting plate (a hinge's arm and housing)
+# - a child with a "style" ("mount=clip-on") is one form of the fitting: the viewer keeps it only when the part's
+#   style says so (styles and their defaults: STYLES in web/src/guide.js)
 # - materials are only names (zinc, steel, beech, black, dark, plastic): the viewer swaps in its own materials
 # - keep each kind under about 2,000 triangles: hundreds of pieces can be on screen at once on a phone
 import bpy, bmesh, math, os
@@ -96,10 +99,12 @@ def kind(name, parts, d0=None, l0=None):
     bpy.context.scene.collection.objects.link(root)
     if d0: root['d0'] = d0
     if l0: root['l0'] = l0
-    for role, meshes in parts.items():
-        holder = bpy.data.objects.new(f'{name}.{role}', None); holder.parent = root
+    for key, meshes in parts.items():  # key = "role" or "role:style", e.g. "arm:mount=clip-on"
+        role, _, style = key.partition(':')
+        holder = bpy.data.objects.new(f'{name}.{role}.{style}' if style else f'{name}.{role}', None); holder.parent = root
         bpy.context.scene.collection.objects.link(holder)
         holder['role'] = role
+        if style: holder['style'] = style
         for me in meshes:
             ob = bpy.data.objects.new(me.name, me); ob.parent = holder
             bpy.context.scene.collection.objects.link(ob)
@@ -172,7 +177,110 @@ def cap():
     plug = revolve('cp.plug', [(-6, 2.6), (-5.4, 3.2), (0, 3.2)], 16, 'plastic', cap1=False)
     return kind('cap', {'head': [dome, plug]}, d0=14)
 
-for make in (dowel, cam_screw, cam_lock, screw, allen_bolt, knob, foot, cap):
+# ---- helpers for pressed-steel fittings: flat outlines given a thickness, parts turned to another axis
+def prism(name, pts, axis, a0, a1, material):
+    """An outline [(u, v)] extruded from a0 to a1 along axis 'x' (outline in y-z), 'y' (outline in x-z) or 'z' (in x-y)."""
+    put = {'x': lambda u, v, a: (a, u, v), 'y': lambda u, v, a: (u, a, v), 'z': lambda u, v, a: (u, v, a)}[axis]
+    n = len(pts)
+    verts = [put(u, v, a0) for u, v in pts] + [put(u, v, a1) for u, v in pts]
+    faces = [list(range(n - 1, -1, -1)), list(range(n, 2 * n))] + [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)]
+    me = bpy.data.meshes.new(name); me.from_pydata(verts, [], faces); me.validate()
+    bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(me); bm.free()
+    me.materials.append(mat(material, COL[material]))
+    return me
+
+def moved(me, fn):
+    """Move every vertex of a mesh: fn((x, y, z)) -> (x, y, z). Used to stand a model built along +x on another axis."""
+    for v in me.vertices: v.co = fn(tuple(v.co))
+    me.update()
+    return me
+
+def rounded(cy, cz, hy, hz, r, n=4):
+    """Outline of a rectangle (centre cy, cz; half sizes hy, hz) with corner radius r, in the y-z plane."""
+    pts = []
+    for sy, sz, a0 in ((1, 1, 0), (-1, 1, 90), (-1, -1, 180), (1, -1, 270)):
+        for k in range(n + 1):
+            a = math.radians(a0 + 90 * k / n)
+            pts.append((cy + sy * (hy - r) + r * math.cos(a), cz + sz * (hz - r) + r * math.sin(a)))
+    return pts
+
+def pan_head(name, at, axis, r=3.6):
+    """A screw head with a cross recess, sitting on a surface at 'at', facing +axis ('x' or 'z')."""
+    meshes = [revolve(name, [(0, r), (0.7, r), (1.3, r * 0.89), (1.6, r * 0.72), (1.7, 0)], 20, 'zinc', sharp=(0,), cap1=False),
+              box(name + '.x1', (0.2, r * 1.1, 0.8), (1.62, 0, 0), 'dark'), box(name + '.x2', (0.2, 0.8, r * 1.1), (1.62, 0, 0), 'dark')]
+    turn = (lambda p: (p[0] + at[0], p[1] + at[1], p[2] + at[2])) if axis == 'x' else (lambda p: (-p[2] + at[0], p[1] + at[1], p[0] + at[2]))
+    return [moved(me, turn) for me in meshes]
+
+def chamfered(cy, cz, hy, hz, c):
+    """Outline of a rectangle (centre cy, cz; half sizes hy, hz) with its corners cut off by c, in the y-z plane."""
+    return [(cy + hy - c, cz - hz), (cy + hy, cz - hz + c), (cy + hy, cz + hz - c), (cy + hy - c, cz + hz), (cy - hy + c, cz + hz),
+            (cy - hy, cz + hz - c), (cy - hy, cz - hz + c), (cy - hy + c, cz - hz)]
+
+def stadium(x0, x1, w, n=6):
+    """Outline of a slot from x0 to x1, w wide, with round ends, in the x-y plane (for 'z' prisms)."""
+    r = w / 2; pts = []
+    for k in range(n + 1):
+        a = -math.pi / 2 + math.pi * k / n; pts.append((x1 - r + r * math.cos(a), r * math.sin(a)))
+    for k in range(n + 1):
+        a = math.pi / 2 + math.pi * k / n; pts.append((x0 + r + r * math.cos(a), r * math.sin(a)))
+    return pts
+
+# ---- concealed (cup) hinge, door closed: the cup sits in a 35 mm hole in the door, the arm runs straight out of the door
+# along +x and lies on the mounting plate on the side panel. The door edge is towards -z (22.5 mm from the cup centre),
+# the side panel's face 24.5 mm from it (the viewer slides the arm to where the plate really is), the plate's centre 37 mm
+# out from the door. The two cup screws go in at y = ±24, z = +6 (separate pieces in a guide).
+# Styles: flange "plate" (flat, corners cut off) or "round" (rounded ends); mount "slide-on" (open fork at the arm's end
+# that slides under the plate's fixing screw) or "clip-on" (a release lever instead, no screw).
+def hinge():
+    body, arm = [], []
+    # cup: a round pot in the door (only its rim shows above the board, which the viewer draws solid: a steel floor inside
+    # a dark ring stands for the pot)
+    body.append(revolve('hg.cup', [(-11.3, 15.2), (-10.5, 16.0), (0, 16.0), (0, 19.8), (1.0, 19.8), (1.3, 19.2)], 32, 'zinc', sharp=(2, 3, 4)))
+    body.append(flat('hg.wall', disc_pts(16.6, 32), 1.32, 'dark'))
+    body.append(flat('hg.floor', disc_pts(14.8, 32), 1.34, 'steel'))
+    holes = lambda tag: [flat(f'hg.hole{tag}{s}', [(y + 24 * s, z + 6) for y, z in disc_pts(1.7, 10)], 2.72, 'dark') for s in (1, -1)]
+    plate = [prism('hg.flange', chamfered(0, 6, 32, 9, 5), 'x', 1.36, 2.7, 'zinc')] + holes('p')
+    band = [prism('hg.band', rounded(0, 6, 31, 7.5, 7.4, n=6), 'x', 1.36, 2.7, 'zinc')] + holes('r')
+    # housing: rises out of the cup towards the door edge, with the two pins of the linkage
+    housing = [(-10, -16), (-10, -5), (-2, -2.5), (3.5, -3), (8, -5.5), (10.8, -9.5), (11, -13.5), (9, -17.5), (4.5, -19.3), (-1, -19.3)]
+    arm.append(prism('hg.housing', housing, 'y', -6.6, 6.6, 'zinc'))
+    for i, (x, z) in enumerate(((4.5, -15.5), (8.3, -10))):
+        arm.append(moved(revolve(f'hg.pin{i}', [(-7.4, 1.5), (7.4, 1.5)], 10, 'steel'), lambda p, x=x, z=z: (p[1] + x, p[0], p[2] + z)))
+    # arm: a U-shaped channel, top (web) away from the side panel, its two sides over the plate's raised middle
+    web = [(7, -8.6), (12, -12.2), (17, -12.8), (60, -12.8), (61.5, -13.4), (61.5, -14), (17, -14), (12, -13.4), (7, -9.8)]
+    arm.append(prism('hg.web', web, 'y', -7.2, 7.2, 'zinc'))
+    side = [(10, -13), (60, -13), (60, -17.5), (57, -21.3), (22, -21.3), (15, -16)]
+    arm.append(prism('hg.side1', side, 'y', 6.0, 7.2, 'zinc'))
+    arm.append(prism('hg.side2', side, 'y', -7.2, -6.0, 'zinc'))
+    arm += pan_head('hg.adjust', (24, 0, -12.8), 'z', r=3.2)   # side adjustment (moves the door left and right)
+    arm.append(prism('hg.slot', stadium(33, 43, 4.2), 'z', -12.75, -12.7, 'dark'))  # oval slot (depth)
+    # slide-on: open fork at the end; clip-on: a lever lying on the arm, lifted at its end
+    tip = [(49.6 + 2.1 * math.cos(math.radians(a)), 2.1 * math.sin(math.radians(a))) for a in range(90, 271, 30)]
+    fork = [prism('hg.fork', [(61.6, 2.1)] + tip + [(61.6, -2.1)], 'z', -12.75, -12.7, 'dark')]
+    lever = [prism('hg.lever', [(46, -12.8), (55, -12.8), (60.5, -11.4), (60.5, -10.6), (55, -12.0), (46, -12.0)], 'y', -5.2, 5.2, 'zinc'),
+             prism('hg.grip', [(x, y) for x, y in stadium(47, 53, 2.4)], 'z', -11.95, -11.9, 'dark')]
+    return kind('hinge', {'body': body, 'body:flange=plate': plate, 'body:flange=round': band, 'arm': arm,
+                          'arm:mount=slide-on': fork, 'arm:mount=clip-on': lever})
+
+# ---- mounting plate for the hinge, on the side panel's inner face, with a raised middle that runs front to back (z) for
+# the arm to sit on; the front (where the door is) is +z. Styles: plate "cross" (screws up and down, 32 mm apart) or
+# "straight" (screws in line, front and back); mount "slide-on" (the fixing screw at the back of the raised middle, standing
+# proud so the arm's fork slides under its head) or "clip-on" (a groove at the front where the arm hooks on).
+def hinge_plate():
+    ridge = [prism('hp.ridge', rounded(0, 0, 5.5, 18, 2.5), 'x', 1.6, 10.5, 'zinc')]
+    cross = [(-6.5, -20), (6.5, -20), (6.5, -7), (18, -7), (21, -4), (21, 4), (18, 7), (6.5, 7), (6.5, 20), (-6.5, 20),
+             (-6.5, 7), (-18, 7), (-21, 4), (-21, -4), (-18, -7), (-6.5, -7)]
+    crossed = [prism('hp.cross', cross, 'x', 0, 1.6, 'zinc')]
+    for s in (1, -1): crossed += pan_head(f'hp.screw{s}', (1.6, 16 * s, 0), 'x', r=3.8)
+    straight = [prism('hp.long', rounded(0, -1, 6.5, 30, 3), 'x', 0, 1.6, 'zinc')]
+    for z in (23, -24): straight += pan_head(f'hp.inline{z}', (1.6, 0, z), 'x', r=3.8)
+    fix = [moved(revolve('hp.shank', [(10.5, 1.9), (11.8, 1.9)], 10, 'steel'), lambda p: (p[0], p[1], p[2] - 13))]
+    fix += pan_head('hp.fix', (11.8, 0, -13), 'x', r=3.4)
+    groove = [prism('hp.groove', [(-5.6, 9), (5.6, 9), (5.6, 11.5), (-5.6, 11.5)], 'x', 10.5, 10.53, 'dark')]
+    return kind('hinge_plate', {'body': ridge, 'body:plate=cross': crossed, 'body:plate=straight': straight,
+                                'body:mount=slide-on': fix, 'body:mount=clip-on': groove})
+
+for make in (dowel, cam_screw, cam_lock, screw, allen_bolt, knob, foot, cap, hinge, hinge_plate):
     make()
 
 # report the triangle budget per kind

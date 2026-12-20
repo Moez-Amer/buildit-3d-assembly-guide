@@ -1,14 +1,19 @@
 // The Buildit guide format, shared by the AI server and the 3D viewer.
 //
 // Units are millimetres. World axes: x = left→right, y = up from the floor, z = back (0) → front.
-//   parts:    { "<id>": { name, qty, kind, size_mm?, look?, finish?, material?, color?, shape?, len_mm?, d_mm?, in_box?, fitting? } }
+//   parts:    { "<id>": { name, qty, kind, size_mm?, look?, finish?, material?, color?, shape?, style?, len_mm?, d_mm?, in_box?, fitting? } }
 //             in_box: false = furniture from another box that this manual works on (the cabinet a drawer kit goes
 //             into, the drawer, a shelf, a worktop): drawn see-through, never in "check the box", never "new".
 //             A name saying "not included" / "sold separately" / "for reference" sets it too (and is taken out of the name).
 //             fitting: true (panels only) = a metal or plastic fitting drawn as a placed part (runner, rail, rod, hinge),
 //             listed with the fittings, not the boards. Set automatically for such names when the shape is not wood.
 //             kind = panel (any solid part: board, frame, leg, seat) | dowel | cam_screw | cam_lock | nail | shelf_pin
-//                    | screw | bolt | allen_bolt | washer | nut | bracket | knob | foot | cap | other
+//                    | screw | bolt | allen_bolt | washer | nut | bracket | knob | foot | cap | hinge | hinge_plate | other
+//             (hinge = 35 mm cup hinge, "at" = the cup centre on the door's inside face; hinge_plate = its mounting plate,
+//             "at" = its centre on the side panel. Both turn themselves, roll is not used: the hinge's arm points to the
+//             door's nearest edge, the plate's raised middle runs away from the side panel's nearest edge. They take
+//             "style" instead of "shape": hinge {mount: slide-on|clip-on, flange: plate|round},
+//             hinge_plate {mount: slide-on|clip-on, plate: cross|straight}; STYLES below, first value = default)
 //             (an unknown kind, or "other", is read from the name: "Drawer knob" → knob, "wooden peg" → dowel)
 //             shape (optional): list of primitives in the part's own coordinates. On a panel: without it the part
 //             is a plain box of size_mm; with it, size_mm is computed from the shape and the shape is re-centred.
@@ -57,7 +62,7 @@
 //              tool's part id], confidence?, page? }]   (step 1 = steps[0]; without "tools" the build screen works them out)
 
 export const PANEL = 'panel';
-export const HW_KINDS = ['dowel', 'cam_screw', 'cam_lock', 'nail', 'shelf_pin', 'screw', 'bolt', 'allen_bolt', 'washer', 'nut', 'bracket', 'knob', 'foot', 'cap', 'other'];
+export const HW_KINDS = ['dowel', 'cam_screw', 'cam_lock', 'nail', 'shelf_pin', 'screw', 'bolt', 'allen_bolt', 'washer', 'nut', 'bracket', 'knob', 'foot', 'cap', 'hinge', 'hinge_plate', 'other'];
 
 // the kind a part's own words point to, for parts that came without a usable kind; first match wins
 const KIND_WORDS = [
@@ -81,6 +86,17 @@ const kindFromWords = (...texts) => { const t = texts.filter(Boolean).join(' ').
 export const MATS = ['wood', 'hardboard', 'metal', 'black', 'white', 'fabric', 'plastic'];
 export const SHAPES = ['box', 'cyl', 'tube', 'plate', 'sphere', 'lathe', 'shell', 'sweep', 'blades', 'grille'];
 export const KINDS = [PANEL, ...HW_KINDS];
+// ready-made fittings that come in a few forms: a part picks one value per choice with "style" (the first is the default).
+// They are always drawn from the ready-made model (assets/blender/hardware.py), never from a traced "shape".
+export const STYLES = {
+  hinge: { mount: ['slide-on', 'clip-on'], flange: ['plate', 'round'] },
+  hinge_plate: { mount: ['slide-on', 'clip-on'], plate: ['cross', 'straight'] },
+};
+/** A part's style with every choice filled in (the default for a missing or unknown value); null for kinds without styles. */
+export function styleOf(kind, style) {
+  const opts = STYLES[kind];
+  return opts ? Object.fromEntries(Object.entries(opts).map(([k, vals]) => [k, vals.includes(style?.[k]) ? style[k] : vals[0]])) : null;
+}
 export const DIRS = ['+x', '-x', '+y', '-y', '+z', '-z'];
 // furniture from another box, said in the part's name instead of in_box:false
 const NOT_IN_BOX = /not\s+included|not\s+in\s+(this|the)\s+box|sold\s+separately|(shown\s+)?for\s+reference|from\s+another\s+box/i;
@@ -302,7 +318,8 @@ export function normalizeGuide(raw) {
     if (kind === PANEL && p.fitting !== false && (p.fitting === true || (FITTING_WORDS.test(ownName) && shape0 && shape0.every(q => q.mat && !['wood', 'hardboard', 'fabric'].includes(q.mat))))) part.fitting = true;
     if (kind !== PANEL) {
       part.size_mm = null;
-      if (shape0) part.shape = shape0; // drawn as is, standing on the surface (see the format notes above)
+      if (STYLES[kind]) part.style = styleOf(kind, p.style); // a cup hinge or its plate: the ready-made model in that form
+      else if (shape0) part.shape = shape0; // drawn as is, standing on the surface (see the format notes above)
       part.len_mm = optNum(p.len_mm, 1, 600); part.d_mm = optNum(p.d_mm, 1, 200);
     }
   }
@@ -437,7 +454,7 @@ function applyMeasures(panels, hardware, parts) {
     if (!h.measure) continue;
     const part = parts[byKey[h.panel].part], size = part.size_mm;
     if (part.shape || !size) { delete h.measure; continue; }
-    const fitting = !!parts[h.part].shape || parts[h.part].kind === 'bracket';
+    const fitting = !!parts[h.part].shape || ['bracket', 'hinge', 'hinge_plate'].includes(parts[h.part].kind);
     h.measure = h.measure.filter(m => {
       const i = 'xyz'.indexOf(m.edge[1]), half = size[i] / 2;
       if (m.mm > size[i]) return false;

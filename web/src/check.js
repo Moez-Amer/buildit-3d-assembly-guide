@@ -90,7 +90,7 @@ export function checkGuide(g) {
   // ---- fittings that screws hold (a foot, bracket, runner, clip, knob): such a screw only has to go into the board
   // under the fitting, and it may go through the fitting's own hole at the fitting's spot
   const FASTENERS = ['screw', 'nail', 'bolt', 'allen_bolt'];
-  const FITTINGS = ['bracket', 'foot', 'knob', 'other'];
+  const FITTINGS = ['bracket', 'foot', 'knob', 'hinge', 'hinge_plate', 'other'];
   const PEGS = [...FASTENERS, 'dowel', 'cam_screw', 'cam_lock', 'washer', 'nut', 'cap'];
   const isFitting = part => FITTINGS.includes(part.kind) || (!!part.shape && !PEGS.includes(part.kind));
   const reachOf = part => {
@@ -159,7 +159,7 @@ export function checkGuide(g) {
       }
     }
     // a door or flap hangs on its hinges, with a small gap all round; furniture from another box is simply there
-    const hangs = () => g.hardware.some(h => h.panel === a.p.key && ['bracket', 'other'].includes(P[h.part].kind)) && boards.some(b => b !== a && gap(a, b) < 30);
+    const hangs = () => g.hardware.some(h => h.panel === a.p.key && ['bracket', 'hinge', 'other'].includes(P[h.part].kind)) && boards.some(b => b !== a && gap(a, b) < 30);
     if (!touches && P[a.p.part].in_box !== false && !hangs()) say('warn', 'floating', a.p.step, `Board ${a.p.key} (${P[a.p.part].name}) does not touch any other board or the floor.`, [a.p.key]);
   }
 
@@ -253,7 +253,7 @@ export function checkGuide(g) {
   const placed = {};
   g.hardware.forEach(h => (placed[h.part] = (placed[h.part] || 0) + 1));
   const usedIn = id => g.steps.map((st, i) => (st.need.some(([n]) => n === id) ? i + 1 : 0)).filter(Boolean);
-  const FIXINGS = ['dowel', 'cam_screw', 'cam_lock', 'nail', 'shelf_pin', 'screw', 'bolt', 'allen_bolt', 'washer', 'nut', 'bracket', 'knob', 'foot', 'cap'];
+  const FIXINGS = ['dowel', 'cam_screw', 'cam_lock', 'nail', 'shelf_pin', 'screw', 'bolt', 'allen_bolt', 'washer', 'nut', 'bracket', 'knob', 'foot', 'cap', 'hinge', 'hinge_plate'];
   for (const [id, part] of Object.entries(P)) {
     if (part.kind === PANEL) continue;
     const n = placed[id] || 0, steps = usedIn(id);

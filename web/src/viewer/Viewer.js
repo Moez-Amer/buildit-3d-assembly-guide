@@ -5,7 +5,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
-import { makeMaterials, makeBody, makeHardware, makeTurnArrow, dirQuat, shapeQuat, dirVec, snapToFace, washerThick, HOLE_FOR } from './parts3d.js';
+import { makeMaterials, makeBody, makeHardware, makeTurnArrow, dirQuat, shapeQuat, fittingQuat, SELF_TURNING, dirVec, snapToFace, washerThick, HOLE_FOR } from './parts3d.js';
 import { PANEL } from '../guide.js';
 import { splitStep, FASTENER } from '../substeps.js';
 
@@ -19,7 +19,7 @@ const glowGain = m => { const c = m.color || new THREE.Color(1, 1, 1), l = 0.212
 // head height of a screw or bolt, as the hardware models draw it (parts3d.js)
 const headHeight = p => p.kind === 'allen_bolt' ? (p.d_mm || 6) : p.kind === 'bolt' ? (p.d_mm || 6) * 0.66 : 1.7 * (p.d_mm || 3.8) / 3.8;
 // small pieces that get a dashed line to their hole, as in a paper manual (shaped fittings and brackets are big enough)
-const PATH_KINDS = new Set(['dowel', 'cam_screw', 'cam_lock', 'nail', 'shelf_pin', 'screw', 'bolt', 'allen_bolt', 'washer', 'nut', 'cap', 'knob', 'foot']);
+const PATH_KINDS = new Set(['dowel', 'cam_screw', 'cam_lock', 'nail', 'shelf_pin', 'screw', 'bolt', 'allen_bolt', 'washer', 'nut', 'cap', 'knob', 'foot', 'hinge', 'hinge_plate']);
 const UP_ROT = { '+y': [0, 0, 0], '-y': [PI, 0, 0], '+x': [0, 0, PI / 2], '-x': [0, 0, -PI / 2], '+z': [-PI / 2, 0, 0], '-z': [PI / 2, 0, 0] };
 
 export class Viewer {
@@ -116,7 +116,9 @@ export class Viewer {
     const holesOf = {};
     guide.panels.forEach(p => (holesOf[p.key] = []));
     guide.holes.forEach(h => holesOf[h.panel]?.push(h));
-    guide.hardware.forEach(h => { const d = HOLE_FOR[P[h.part].kind] || 0; if (d) holesOf[h.panel].push({ face: h.dir, at: h.at, d }); });
+    // a hole the guide already lists (a hinge's cup hole, often) is not drawn twice
+    const listed = (key, face, at, d) => holesOf[key].some(o => o.face === face && o.d >= d - 0.5 && Math.hypot(...o.at.map((v, i) => v - at[i])) < 1);
+    guide.hardware.forEach(h => { const d = HOLE_FOR[P[h.part].kind] || 0; if (d && !listed(h.panel, h.dir, h.at, d)) holesOf[h.panel].push({ face: h.dir, at: h.at, d }); });
     this.holesOf = holesOf;
 
     // panels: final pose, then a flat "on the floor" pose for step 0
@@ -239,13 +241,38 @@ export class Viewer {
     // one model per part, copied for every piece: the copies share their geometry, so hundreds of screws stay light
     const models = {};
     const modelOf = part => { const t = models[part] ||= makeHardware(P[part].kind, this.M, { len: P[part].len_mm, d: P[part].d_mm }, P[part]); return { group: t.group.clone(true), spinnable: t.spinnable }; };
-    // a piece with its own shape lies the way guide.js shapeAxes says (the check reads the same rule); the round
-    // built-in models only need their axis along dir, turned by roll
+    // a piece with its own shape lies the way guide.js shapeAxes says (the check reads the same rule); a cup hinge and its
+    // plate turn themselves from where they sit; the round built-in models only need their axis along dir, turned by roll
     const quatOf = h => P[h.part].shape ? shapeQuat(h.dir, h.roll)
+      : SELF_TURNING.has(P[h.part].kind) ? fittingQuat(P[h.part].kind, h.dir, atOf(h), sizeOf[h.panel])
       : dirQuat(h.dir).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), (h.roll * PI) / 180));
+    // a cup hinge's arm lies on its mounting plate: the arm (with its housing) moves sideways to the plate, so a door that
+    // covers the side panel's edge gets an arm straight out of the cup, and a door set inside the cabinet a cranked one.
+    // Found in the finished piece: the plate in front of the hinge's arm, level with it.
+    const ONE = new THREE.Vector3(1, 1, 1);
+    const finalOf = Object.fromEntries(panels.map(it => [it.p.key, new THREE.Matrix4().compose(new THREE.Vector3(...it.p.pos), it.Q, ONE)]));
+    const pieceM = h => new THREE.Matrix4().compose(new THREE.Vector3(...atOf(h)), quatOf(h), ONE).premultiply(finalOf[h.panel]);
+    const plates = guide.hardware.filter(h => P[h.part].kind === 'hinge_plate' && finalOf[h.panel]);
+    const armShift = {};
+    for (const h of guide.hardware) {
+      if (P[h.part].kind !== 'hinge' || !finalOf[h.panel]) continue;
+      const inv = pieceM(h).invert();
+      let best = null;
+      for (const p of plates) {
+        const l = new THREE.Vector3().setFromMatrixPosition(pieceM(p)).applyMatrix4(inv); // the plate in the hinge's own axes
+        if (l.x > 15 && l.x < 70 && Math.abs(l.y) < 25 && l.z < 0 && l.z > -45 && (!best || Math.abs(l.y) < Math.abs(best.y))) best = l;
+      }
+      // the model is drawn with the plate's face 24.5 mm to the side of the cup centre
+      if (best) armShift[h.key] = Math.min(20, Math.max(-8, best.z + 24.5));
+    }
+    const withArm = h => () => {
+      const m = modelOf(h.part), dz = armShift[h.key];
+      if (dz) m.group.traverse(o => { if (o.userData.role === 'arm') o.position.z = dz; });
+      return m;
+    };
     // fittings with a form of their own (catches, hinge plates, runners, brackets): a screw that holds one goes through
     // its hole, so its head sits on the fitting, not on the board under it, where the fitting would hide it
-    const fittings = guide.hardware.filter(h => P[h.part].shape || P[h.part].kind === 'bracket').map(h => {
+    const fittings = guide.hardware.filter(h => P[h.part].shape || ['bracket', 'hinge', 'hinge_plate'].includes(P[h.part].kind)).map(h => {
       const g = modelOf(h.part).group; g.position.set(...atOf(h)); g.quaternion.copy(quatOf(h)); g.updateMatrixWorld(true);
       return { h, g, at: atOf(h) };
     });
@@ -278,7 +305,7 @@ export class Viewer {
         if (b) Pp.add(dirVec(h.dir).multiplyScalar(headHeight(P[b.part])));
       }
       const from = Pp.clone().add(dirVec(h.dir).multiplyScalar(kind === 'nail' ? 45 : 65 + (part.len_mm || 0) * 0.6));
-      const o = this.addObj({ key: h.key, part: h.part, kind, parent: h.panel, build: () => modelOf(h.part), matKey: `${h.part}|${h.step}`,
+      const o = this.addObj({ key: h.key, part: h.part, kind, parent: h.panel, build: withArm(h), matKey: `${h.part}|${h.step}`,
         kfs: [{ s: h.step, P: Pp, Q, fromP: from }], turnStep: h.turn_step });
       o.outDir = dirVec(h.dir); o.dir = h.dir; o.on = onOf[h.key] || null;
       // the way in, as a manual draws it: from the hole straight out, past where the piece starts its move

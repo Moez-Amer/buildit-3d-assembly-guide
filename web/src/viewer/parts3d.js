@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { bladeDepth, shapeAxes } from '../guide.js';
+import { bladeDepth, shapeAxes, styleOf } from '../guide.js';
 
 const PI = Math.PI;
 
@@ -16,13 +16,16 @@ export const hardwareReady = new GLTFLoader().loadAsync(`${import.meta.env?.BASE
   .catch(e => console.warn('Hardware models not loaded, using the simple ones:', e?.message || e));
 
 // a library model at the part's size: "head" scales evenly with the diameter, "shaft" stretches with the length.
+// Pieces made for one style ("mount=clip-on") stay only when the part's style says so.
 // A part's own material or colour (a white plastic dowel, a light-coloured bolt) replaces the model's, except the dark marks.
 const tinted = new Map();
 const tint = (m, color) => { const k = `${m.uuid}|${color}`; if (!tinted.has(k)) { const c = m.clone(); c.color.set(color); c.map = null; tinted.set(k, c); } return tinted.get(k); };
 function fromLibrary(kind, M, size, part) {
   const src = LIB[kind], m = src.clone(true), { d0, l0 } = src.userData;
-  const ds = size.d && d0 ? size.d / d0 : 1, ls = size.len && l0 ? size.len / l0 : 1;
-  for (const holder of m.children) {
+  const ds = size.d && d0 ? size.d / d0 : 1, ls = size.len && l0 ? size.len / l0 : 1, style = styleOf(kind, part?.style);
+  for (const holder of [...m.children]) {
+    const [k, v] = (holder.userData.style || '').split('=');
+    if (k && style?.[k] !== v) { m.remove(holder); continue; }
     if (holder.userData.role === 'head') holder.scale.setScalar(ds);
     else if (holder.userData.role === 'shaft') holder.scale.set(ls, ds, ds);
   }
@@ -79,6 +82,19 @@ const FACE = { '+x': [0, 1], '-x': [0, -1], '+y': [1, 1], '-y': [1, -1], '+z': [
 export function dirQuat(dir) {
   const e = { '+x': [0, 0, 0], '-x': [0, PI, 0], '+y': [0, 0, PI / 2], '-y': [0, 0, -PI / 2], '+z': [0, -PI / 2, 0], '-z': [0, PI / 2, 0] }[dir] || [0, 0, 0];
   return new THREE.Quaternion().setFromEuler(new THREE.Euler(...e));
+}
+// a cup hinge and its mounting plate turn themselves from where they sit; their roll is not used
+export const SELF_TURNING = new Set(['hinge', 'hinge_plate']);
+/** Turn of a cup hinge or its plate (board coordinates): x out of the board; the hinge's arm side (model -z) toward the
+ *  door's nearest edge, the edge it hangs on; the plate's back (model -z, its fixing screw) away from the side panel's
+ *  nearest edge, the front where the door is. */
+export function fittingQuat(kind, dir, at, size) {
+  const a = 'xyz'.indexOf(dir[1]), out = new THREE.Vector3().setComponent(a, dir[0] === '-' ? -1 : 1);
+  const room = n => size[n] / 2 - Math.abs(at[n]);
+  const n = [0, 1, 2].filter(i => i !== a).reduce((b, i) => (room(i) < room(b) ? i : b));
+  const edge = new THREE.Vector3().setComponent(n, at[n] < 0 ? -1 : 1);
+  const Z = kind === 'hinge' ? edge.negate() : edge, Y = new THREE.Vector3().crossVectors(Z, out);
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(out, Y, Z));
 }
 /** Turn of a hardware piece drawn from its own shape: the shape's axes go where shapeAxes (guide.js) says, the same rule
  *  the check uses. makeHardware stands the shape along the group's +x, so its y is undone first. */
@@ -462,4 +478,4 @@ export function makeTurnArrow(M) {
 }
 
 /** Hole diameter a hardware kind leaves in its board. 0 = none drawn. */
-export const HOLE_FOR = { dowel: 8, cam_screw: 9, cam_lock: 15.4, shelf_pin: 5, screw: 0, nail: 0, bolt: 7, allen_bolt: 0, washer: 0, nut: 0, bracket: 0, knob: 0, foot: 0, cap: 0, other: 0 };
+export const HOLE_FOR = { dowel: 8, cam_screw: 9, cam_lock: 15.4, shelf_pin: 5, screw: 0, nail: 0, bolt: 7, allen_bolt: 0, washer: 0, nut: 0, bracket: 0, knob: 0, foot: 0, cap: 0, hinge: 35, hinge_plate: 0, other: 0 };
