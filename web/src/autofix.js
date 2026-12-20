@@ -1,6 +1,6 @@
 // Small, safe corrections made in code, before (and after) asking the AI to repair a guide.
 // Each candidate edit is tried on a copy and kept only if the check clearly gets better:
-// the targeted problem is gone, errors do not grow and errors + warnings shrink. Anything else is left to the AI.
+// the targeted problem is gone, no new error appears and errors + warnings shrink. Anything else is left to the AI.
 import { rotate, shapeBoxes, PANEL, camLockSpot } from './guide.js';
 import { unrotate } from './collide.js';
 import { checkGuide, countIssues } from './check.js';
@@ -13,9 +13,10 @@ const add = (a, b) => a.map((v, i) => v + b[i]);
 const scale = (a, s) => a.map(v => v * s);
 const toDir = v => { const i = [0, 1, 2].reduce((m, k) => (Math.abs(v[k]) > Math.abs(v[m]) ? k : m), 0); return (v[i] > 0 ? '+' : '-') + 'xyz'[i]; };
 const sameIssue = (a, b) => a.code === b.code && a.refs.slice().sort().join() === b.refs.slice().sort().join();
+// fewer problems, and no error that was not there before (sliding a board out of one board and into another is no fix)
 const better = (now, was) => {
   const n = countIssues(now), w = countIssues(was);
-  return n.error <= w.error && n.error + n.warn < w.error + w.warn;
+  return n.error <= w.error && n.error + n.warn < w.error + w.warn && now.every(i => i.level !== 'error' || was.some(o => sameIssue(o, i)));
 };
 
 /* World boxes of every board, for following a screw's line (same idea as the check, simpler). */
