@@ -2,7 +2,7 @@
 // Each issue: { level: 'error'|'warn'|'info', code, step: 1-based step or null, msg, refs: [keys] }.
 // error = the 3D model is certainly inconsistent; warn = probably wrong; info = worth a look.
 import { PANEL, rotate, shapeBoxes, isBoard, shapeToBoard } from './guide.js';
-import { FAMILY_KINDS } from './fittings.js';
+import { FAMILIES, FAMILY_KINDS } from './fittings.js';
 import { solidOf, contact } from './collide.js';
 
 const TOUCH = 3;      // mm: boards closer than this count as touching
@@ -95,6 +95,12 @@ export function checkGuide(g) {
   const PEGS = [...FASTENERS, 'dowel', 'cam_screw', 'cam_lock', 'washer', 'nut', 'cap'];
   const isFitting = part => FITTINGS.includes(part.kind) || (!!part.shape && !PEGS.includes(part.kind));
   const reachOf = part => {
+    const drawn = FAMILIES[part.kind]?.size;
+    if (!part.shape && drawn) {
+      // a fitting model: its drawn size across the board, its length stretched to len_mm
+      const [, y, z] = drawn, long = part.len_mm || Math.max(y, z);
+      return Math.max(40, Math.hypot(Math.min(y, z) / 2, long / 2) + 5);
+    }
     if (!part.shape) return 40;
     const bx = shapeBoxes(part.shape), far = i => Math.max(...bx.map(x => Math.max(Math.abs(x.min[i]), Math.abs(x.max[i]))));
     return Math.max(40, Math.hypot(far(0), far(2)) + 5);

@@ -10,6 +10,7 @@ import { HW_KINDS, familyAxes, normalizeGuide, shapeAxes } from '../web/src/guid
 import { FAMILIES, FAMILY_KINDS, STYLES, familyLines, formMatches, pieceFit, styleOf } from '../web/src/fittings.js';
 import { shapeQuat } from '../web/src/viewer/parts3d.js';
 import { ANALYZE_PROMPT } from '../server/prompt.js';
+import { checkGuide } from '../web/src/check.js';
 import { checkCode, dataFile, expectedSize, familyEntry, fittingBrief, lengthAxis, missingFittings, nameKey, placementWords,
   replyBlocks, sandboxed, screwSpots, useFamily } from '../server/fittings-tools.js';
 
@@ -35,6 +36,10 @@ test('a model piece follows the part size by its role', () => {
   assert.deepEqual(pieceFit('end_b', runner, { len: 250 }), { scale: [1, 1, 1], shift: [0, 0, -25] });
   assert.deepEqual(pieceFit('body', runner, { len: 450 }), { scale: [1, 1, 1], shift: [0, 0, 0] });
   assert.deepEqual(pieceFit('mid', runner, {}), { scale: [1, 1, 1], shift: [0, 0, 0] }); // no length given: as drawn
+  // a middle drawn 276 mm long between two 12 mm ends grows by the 150 mm the ends move apart, so it meets them
+  const ends = { l0: 300, m0: 276, along: 'z' };
+  assert.deepEqual(pieceFit('mid', ends, { len: 450 }).scale, [1, 1, 426 / 276]);
+  assert.deepEqual(pieceFit('mid', ends, { len: 200 }).scale, [1, 1, 176 / 276]);
   const screw = { d0: 3.8, l0: 16 };
   assert.deepEqual(pieceFit('shaft', screw, { len: 32, d: 7.6 }).scale, [2, 2, 2]);
   assert.deepEqual(pieceFit('head', screw, { len: 32, d: 7.6 }).scale, [2, 2, 2]);
@@ -171,6 +176,22 @@ test('a guide part is drawn from a model: kind, form and size change, its place 
   assert.throws(() => useFamily(g, 'F', 'hinge'), /placed part/);
   assert.throws(() => useFamily(g, 'R', 'nothing'), /no fitting model/);
   assert.throws(() => useFamily(g, 'Q', 'hinge'), /no part/);
+});
+
+test('the check counts the screws along a long fitting model as holding it, by its drawn size and length', () => {
+  const noPartner = x => checkGuide(normalizeGuide(structuredClone(x))).filter(i => i.code === 'hw-no-partner').length;
+  const fam = FAMILIES.hinge_plate, saved = fam.size;
+  // the runner's screws are 120 mm from its middle: outside the 40 mm a fitting without a known size reaches
+  const g = useFamily(cabinet(), 'R', 'hinge_plate', {});
+  try {
+    delete fam.size;
+    assert.ok(noPartner(g) > 0); // one line for both screws
+    fam.size = [7.6, 17, 300];
+    assert.equal(noPartner(g), 0);
+    assert.ok(noPartner(useFamily(cabinet(), 'R', 'hinge_plate', { len: 200 })) > 0); // stretched shorter: they miss it
+  } finally { if (saved) fam.size = saved; else delete fam.size; }
+  assert.deepEqual(familyEntry({ label: 'r', looks: 'a rail', place: 'middle' }, { size: [7.62, 17, 310] }).size, [7.6, 17, 310]);
+  assert.equal(familyEntry({ label: 'r', looks: 'a rail', place: 'middle' }, { size: [1, 'x', 3] }).size, undefined);
 });
 
 test('the hardware models have every fitting model, each with a piece for every form and none for others', () => {

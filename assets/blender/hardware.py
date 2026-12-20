@@ -8,8 +8,8 @@
 # - units are millimetres, one object per hardware kind, named like the kind ("cam_lock", "screw", ...)
 # - built along +x: x > 0 is outside the board (the head), x < 0 goes into the hole; origin = the board surface
 # - each child has a role: "head" scales evenly with the diameter; "shaft" stretches along x with the length and across
-#   with the diameter; "mid" stretches along the model's length axis ("along", default x) and "end_a" / "end_b" move with
-#   the low / high end of that length (the origin is then the middle of the length); "body" and "arm" keep their size
+#   with the diameter; "mid" grows along the model's length axis ("along", default x) by as much as the length changes
+#   and "end_a" / "end_b" move with the low / high end of that length (the origin is then the middle of the length); "body" and "arm" keep their size
 #   ("arm": the viewer slides a cup hinge's arm sideways to meet its mounting plate). d0 / l0 = the size it is drawn at
 # - a child with a "style" ("mount=clip-on", or several joined by "&") is one form of the fitting: the viewer keeps it
 #   only when the part's style says so (the forms and their defaults: web/src/fittings-data.js)

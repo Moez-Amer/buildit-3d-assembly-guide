@@ -148,7 +148,7 @@ export function replyBlocks(reply) {
 }
 
 /** A catalogue entry as fittings-data.js keeps it, from the reply's JSON and what we know. Throws on a bad one. */
-export function familyEntry(raw, { source, forms } = {}) {
+export function familyEntry(raw, { source, forms, size } = {}) {
   const s = (v, max = 400) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
   const label = s(raw?.label, 80), looks = s(raw?.looks), place = s(raw?.place, 600);
   if (!label || !looks || !place) throw new Error('the description needs "label", "looks" and "place"');
@@ -161,6 +161,8 @@ export function familyEntry(raw, { source, forms } = {}) {
   // the forms the person asked for keep their order (the drawn form first)
   for (const [c, vals] of Object.entries(forms || {})) if (out.forms[c]) out.forms[c] = Object.fromEntries(vals.map(v => [v, out.forms[c][v] || v]));
   for (const [k, d] of Object.entries(raw.sizes || {})) if (SIZE_KEYS.includes(k)) out.sizes[k] = s(d, 160);
+  // the size it is drawn at [x out of the board, y, z] (the check needs it to know which screws hold it)
+  if (Array.isArray(size) && size.length === 3 && size.every(v => Number.isFinite(v) && v > 0)) out.size = size.map(v => Math.round(v * 10) / 10);
   return out;
 }
 

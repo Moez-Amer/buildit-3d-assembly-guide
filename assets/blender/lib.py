@@ -85,6 +85,11 @@ def kind(name, parts, d0=None, l0=None, along=None):
     if d0: root['d0'] = d0
     if l0: root['l0'] = l0
     if along and along != 'x': root['along'] = along
+    # m0 = the drawn length of the 'mid' pieces: the viewer grows them by the same millimetres the ends move apart
+    if l0:
+        i = 'xyz'.index(along or 'x')
+        vs = [me.vertices[k].co[i] for key, meshes in parts.items() if key.partition(':')[0] == 'mid' for me in meshes for k in range(len(me.vertices))]
+        if vs: root['m0'] = round(max(vs) - min(vs), 3)
     for key, meshes in parts.items():  # key = "role" or "role:style", e.g. "arm:mount=clip-on"
         role, _, style = key.partition(':')
         holder = bpy.data.objects.new(f'{name}.{role}.{style}' if style else f'{name}.{role}', None); holder.parent = root

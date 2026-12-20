@@ -184,6 +184,7 @@ async function tryCode() {
     const { getProcessedGuide } = await store();
     const g = await getProcessedGuide(flag('guide'));
     spec = { ...fittingBrief('', { kind, id: flag('part'), part: g.parts[flag('part')], guide: g, pictures: [], helpers: '', forms: spec.forms }).spec };
+    writeFileSync(path.join(dir, 'source.json'), JSON.stringify({ guide: flag('guide'), part: flag('part'), product: g.product, name: g.parts[flag('part')]?.name, extend: null }, null, 1));
   }
   writeFileSync(path.join(tdir, 'code.py'), code);
   writeFileSync(path.join(tdir, 'spec.json'), JSON.stringify(spec, null, 1));
@@ -211,7 +212,7 @@ async function approve() {
   const bad = checkCode(code);
   if (bad.length) die(`the code does not pass the code check: ${bad.join('; ')}`);
   const srcFile = path.join(tryDir, '..', 'source.json'), source = existsSync(srcFile) ? JSON.parse(readFileSync(srcFile, 'utf8')) : {};
-  const entry = familyEntry(existsSync(path.join(tryDir, 'entry.json')) ? read('entry.json') : {}, { source: source.product ? `${source.product}, part ${source.part}` : '', forms: spec.forms });
+  const entry = familyEntry(existsSync(path.join(tryDir, 'entry.json')) ? read('entry.json') : {}, { source: source.product ? `${source.product}, part ${source.part}` : '', forms: spec.forms, size: result.size });
   for (const [c, vals] of Object.entries(spec.forms || {})) if (!entry.forms[c]) entry.forms[c] = Object.fromEntries(vals.map(v => [v, v]));
 
   const modelFile = path.join(BLENDER_DIR, 'fittings', `${kind}.py`);

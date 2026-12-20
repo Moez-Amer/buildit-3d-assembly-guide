@@ -163,7 +163,7 @@ HTTPS is required for getUserMedia (live camera) on phones.
 - Fitting models (20 Dec 2026, `docs/fitting-models.md`): one model per kind of special fitting, with settings, listed in
   `web/src/fittings-data.js` (read through `web/src/fittings.js`; guide.js HW_KINDS, the viewer, the check, sub-step
   words and the prompt all follow it). Forms = visible differences (`style`, one piece per value, first = default);
-  sizes = `len_mm` stretches pieces with role `mid` along the model's `along` axis and moves `end_a`/`end_b`, `d_mm`
+  sizes = `len_mm` grows pieces with role `mid` along the model's `along` axis and moves `end_a`/`end_b`, `d_mm`
   scales `head`; fine detail is ignored. The scan uses a model only when outline, hole pattern and size match, else it
   traces a shape. A model that does not turn itself lies like a traced shape (`familyAxes`: +x out of the surface).
   New models: `node scripts/fittings.mjs missing` (the to-do list) → `build <guide> <part>` (the scan model writes Blender

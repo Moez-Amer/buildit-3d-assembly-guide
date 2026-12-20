@@ -49,11 +49,12 @@ The frame is the viewer's (y up), in millimetres, with the origin on the board's
 |---|---|
 | `head` | scales evenly with `d_mm / d0` |
 | `shaft` | stretches along x with `len_mm / l0`, across with `d_mm / d0` |
-| `mid` | stretches along the model's length axis (`along`, default x) with `len_mm / l0` |
+| `mid` | grows along the model's length axis (`along`, default x) by `len_mm − l0` millimetres, so it meets the ends |
 | `end_a`, `end_b` | keep their size and move with the low / high end of that length |
 | `body`, `arm` | keep their size (`arm`: the viewer slides a hinge's arm onto its plate) |
 
-- A long model has its origin in the middle of its length and passes `l0` and `along` to `kind()`.
+- A long model has its origin in the middle of its length and passes `l0` and `along` to `kind()`, which also saves the
+  drawn length of the `mid` pieces (`m0`).
 - A form's pieces are keyed `"role:choice=value"` (several joined by `&`); pieces without a form are in every form.
 - Materials are names only (`zinc`, `steel`, `dark`, `black`, `plastic`, `beech`); the viewer swaps in its own.
 - At most 2,000 triangles per form: hundreds of fittings can be on screen at once on a phone.

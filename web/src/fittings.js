@@ -35,19 +35,21 @@ export function formMatches(pieceStyle, style) {
 
 /**
  * How one piece of a model follows the part's size (len_mm, d_mm). extras = the model's own drawn sizes:
- * d0, l0 and "along", the axis its length runs along (x, y or z; default x, out of the board).
+ * d0, l0, m0 (the drawn length of its "mid" pieces) and "along", the axis its length runs along (x, y or z; default x,
+ * out of the board).
  * "head" scales evenly with the diameter; "shaft" stretches along x with the length and across with the diameter;
- * "mid" stretches along "along" with the length (the model's origin is the middle of its length);
+ * "mid" grows along "along" by as many millimetres as the length changes, so it meets the ends (the model's origin is
+ * the middle of its length; without m0 it stretches by len / l0);
  * "end_a" / "end_b" keep their size and move with the low / high end of that length; any other role keeps its size.
  * Returns {scale: [x, y, z], shift: [x, y, z]} in the model's axes.
  */
 export function pieceFit(role, extras = {}, size = {}) {
-  const { d0, l0, along = 'x' } = extras, i = Math.max(0, 'xyz'.indexOf(along));
+  const { d0, l0, m0, along = 'x' } = extras, i = Math.max(0, 'xyz'.indexOf(along));
   const ds = size.d && d0 ? size.d / d0 : 1, ls = size.len && l0 ? size.len / l0 : 1, grow = size.len && l0 ? size.len - l0 : 0;
   const scale = [1, 1, 1], shift = [0, 0, 0];
   if (role === 'head') scale.fill(ds);
   else if (role === 'shaft') scale.splice(0, 3, ls, ds, ds);
-  else if (role === 'mid') scale[i] = ls;
+  else if (role === 'mid') scale[i] = m0 ? Math.max(0.05, (m0 + grow) / m0) : ls;
   else if (role === 'end_a') shift[i] = -grow / 2;
   else if (role === 'end_b') shift[i] = grow / 2;
   return { scale, shift };
