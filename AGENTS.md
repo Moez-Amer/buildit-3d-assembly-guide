@@ -155,8 +155,8 @@ HTTPS is required for getUserMedia (live camera) on phones.
 - `npm run xcheck -- <id> [from] [to]` (dev server running): manual page next to the app's 3D view for every step,
   into server/data/xcheck/<id>/. Use it after every scan: the automatic check cannot see disagreement with the paper.
 - Hardware models (7 Nov 2026): `assets/blender/hardware.py` builds them in Blender (`npm run models`, needs Blender 5.2) and
-  exports `web/public/models/hardware.glb` (~290 KB: dowel, cam_screw, cam_lock, screw, allen_bolt, knob, foot, cap, hinge,
-  hinge_plate; each under 2,000 triangles). Viewer axes, mm, built along +x; children "head"/"shaft" scale with d_mm/len_mm;
+  exports `web/public/models/hardware.glb` (~400 KB: dowel, cam_screw, cam_lock, screw, allen_bolt, knob, foot, cap, hinge,
+  hinge_plate; each form under 2,000 triangles). Viewer axes, mm, built along +x; children "head"/"shaft" scale with d_mm/len_mm;
   a child with a `style` property ("mount=clip-on") is kept only when the part's style says so; materials are
   names swapped for the viewer's own. parts3d.js loads it (`hardwareReady`) and falls back to the built-in models.
   The viewer builds one model per part and copies it (shared geometry), and shares materials per part+step:
@@ -292,7 +292,10 @@ Millimetres. World axes: x = left→right, y = up from the floor, z = back(0)→
   hinge `mount` slide-on|clip-on, `flange` plate|round; plate `mount`, `plate` cross|straight. They turn themselves
   (`fittingQuat`, roll unused): the arm to the door's nearest edge, the plate's back away from the side panel's nearest
   edge. The viewer slides the hinge's arm sideways onto its plate in the finished piece, so full-overlay and inset doors
-  both look right. Test copy of ANDREA with the library hinge: guide `2bc77ddfe78a` (private).
+  both look right. The model follows ANDREA's step 9 drawing (20 Dec 2026): cup and ears one pressed shell with
+  countersunk holes, a folded arm with its links and adjusting screw, a plate with a raised slide rail and a clamp screw.
+  The scanned ANDREA guide `7c5f26a510b7` uses it (its traced hinge and plate were turned into these kinds); test copy
+  `2bc77ddfe78a` (private).
 - Kits that go into other furniture (25 Nov 2026, first seen on a BESTÅ drawer-runner kit): a part with `in_box: false` is
   furniture from another box the manual works on (cabinet, drawer, shelf). The viewer draws it see-through with its outline,
   keeps it off the floor layout and out of "Check the box", the All parts drawer and the tags; at step 1 it simply stands
