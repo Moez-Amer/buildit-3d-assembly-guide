@@ -153,6 +153,14 @@ HTTPS is required for getUserMedia (live camera) on phones.
   drilled. A board that goes onto pegs comes in along them for the last part of its way, so they go into its holes
   (`planPegs`): of two boards the later one moves; in one step the one that then comes from above, else the smaller
   one, and it comes after the other. Not when the straight part would pass through a board or under the floor.
+  (21 Dec 2026) `planSlides` looks at every move into a place (the finished piece, or a working position from the floor),
+  not only a board's last keyframe: the CORINTH drawer put in at step 8 went through the cabinet because the castor turn
+  at step 10 came after it. Not for a built piece turned from one pose to another. Walls are the boards that stand still
+  in that step, where they then are (other-box furniture too). Sides are turned with the pose, never from below or under
+  the floor; the spot outside is past the boards the piece lies between (a rod low in a cabinet comes out past its front
+  edge), and a much shorter side wins over the order (a back panel from behind). The trip to that spot is checked as well
+  (`clearTrip`, swept between 80 points): if it passes through a board it curves in from further out and round one side
+  (`kf.via`, control point of a curve) or goes over (`kf.lift`), the shortest detour that clears; else it stays as it was.
 - `web/src/viewer/parts3d.js`: 3D models: panel with holes, dowel, cam_screw, cam_lock, nail, shelf_pin, screw, bolt, bracket
 - Manual next to each step (7 Nov 2026): scans keep their manual in `server/data/pages/<id>/` (the PDF, or page JPEGs when
   the browser made them from a PDF; photos are not stored, their order is not page order). Guide field `manual`.

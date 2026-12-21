@@ -5,7 +5,8 @@
 // Use it after every change to Viewer.js or guide.js, so a fix is measured on all guides, not on the one that showed it.
 //   node scripts/audit-3d.mjs                     problems in every guide
 //   node scripts/audit-3d.mjs --save before       also keep where every piece is, in every pose (and where it
-//                                                 starts its straight way in, <x,y,z)
+//                                                 starts its straight way in, <x,y,z, the curve's control point
+//                                                 on the trip there, ~x,y,z, and a raised arc, ^mm)
 //   node scripts/audit-3d.mjs --compare before    list the pieces that moved since that snapshot (what a change did)
 //   node scripts/audit-3d.mjs <id> …              only these guides ("example" = the example bookcase)
 // Needs `npm run dev` (the viewer runs in web/render.html). Snapshots: server/data/audit3d/<name>/<id>.txt.
@@ -81,7 +82,7 @@ for (const [id, raw] of guides) {
       }
     }
     // where every piece is: boards in each keyframe, hardware on its board
-    const snap = v.objs.map(o => `${o.key} ${o.kfs.map(k => `${k.s}:${r3(k.P)}${k.slide ? `<${r3(k.slide)}` : ''}`).join(' ')}${o.on ? ` on ${o.on}` : ''}`)
+    const snap = v.objs.map(o => `${o.key} ${o.kfs.map(k => `${k.s}:${r3(k.P)}${k.slide ? `<${r3(k.slide)}` : ''}${k.via ? `~${r3(k.via)}` : ''}${k.lift ? `^${Math.round(k.lift)}` : ''}`).join(' ')}${o.on ? ` on ${o.on}` : ''}`)
       // hinge leaves that turn on their own (Viewer.planLeaves): with which board, from which step, open flat before
       .concat((v.leaves || []).map(L => `leaf:${L.h.key} with ${L.other} from ${L.A}${L.flat ? ' open before' : ''}`)).sort();
     v.dispose?.(); c.remove(); l.remove();
