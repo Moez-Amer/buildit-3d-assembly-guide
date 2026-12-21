@@ -334,20 +334,48 @@ export class Viewer {
       const hit = ray.intersectObject(g, true).find(x => x.object.isMesh);
       return hit && hit.distance < 200 && 200 - hit.distance < 80 ? 200 - hit.distance : null;
     };
+    // where a screw's head sits on a fitting, along the screw's line through p: on top of the material that rests on the
+    // board there (a mounting plate, a hinge's flange), and on what lies on that without a gap, never on a part that
+    // stands off it (the wheels of a castor above its plate's holes, a handle's grip). null: nothing rests on the board here.
+    // Faces are told apart by their own normals (rays from both sides), so it works whichever sides the materials draw.
+    const stackAt = (g, p, out) => {
+      const seen = new Set(), ev = [];
+      for (const [from, dir] of [[p.clone().addScaledVector(out, 200), out.clone().negate()], [p.clone().addScaledVector(out, -1), out]]) {
+        ray.set(from, dir);
+        for (const x of ray.intersectObject(g, true)) {
+          if (!x.object.isMesh || !x.face) continue;
+          const y = x.point.clone().sub(p).dot(out), up = x.face.normal.clone().transformDirection(x.object.matrixWorld).dot(out) > 0;
+          const id = `${x.object.id}|${up}|${y.toFixed(2)}`;
+          if (y < -30 || y > 150 || seen.has(id)) continue;
+          seen.add(id); ev.push({ y, d: up ? -1 : 1 }); // a face looking out ends a solid, one looking at the board starts one
+        }
+      }
+      ev.sort((a, b) => a.y - b.y || a.d - b.d);
+      let depth = 0;
+      for (let i = 0; i < ev.length; i++) {
+        const e = ev[i];
+        if (depth === 0 && e.d > 0 && e.y > 3) return null; // the first solid above the board stands off it
+        depth = Math.max(0, depth + e.d);
+        if (depth > 0 || e.y < 0.5) continue; // still inside, or a solid that ends in the board (a hinge cup)
+        const next = ev[i + 1];
+        if (!next || next.d < 0 || next.y - e.y > 1) return e.y; // nothing lies on it without a gap
+      }
+      return null;
+    };
     // how far the screw head is lifted, and which fitting it holds (it goes in with that fitting in a sub-step).
-    // A screw goes through the fitting's own hole, and a fitting drawn with its holes has nothing solid on the screw's
-    // line: then the head sits on the rim around the hole (the lowest surface found a few mm out from the line)
+    // A screw goes through the fitting's own hole, and a fitting drawn with its holes has nothing resting on the board on
+    // the screw's line: then the head sits on the rim around the hole (the lowest stack found a few mm out from the line)
     const onFitting = (h, at) => {
       const out = dirVec(h.dir), P0 = new THREE.Vector3(...at);
       const u = Math.abs(out.x) > 0.5 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0), w = out.clone().cross(u);
       let lift = 0, key = null;
       for (const f of fittings) {
         if (f.h === h || f.h.panel !== h.panel || f.h.dir !== h.dir || Math.hypot(...f.at.map((v, i) => v - at[i])) > 400) continue;
-        let top = heightAt(f.g, P0, out);
+        let top = stackAt(f.g, P0, out);
         for (let r = 4; top == null && r <= 7; r += 3) {
           const rim = [];
           for (let a = 0; a < 8; a++) {
-            const t = (a * PI) / 4, y = heightAt(f.g, P0.clone().addScaledVector(u, r * Math.cos(t)).addScaledVector(w, r * Math.sin(t)), out);
+            const t = (a * PI) / 4, y = stackAt(f.g, P0.clone().addScaledVector(u, r * Math.cos(t)).addScaledVector(w, r * Math.sin(t)), out);
             if (y != null) rim.push(y);
           }
           if (rim.length >= 3) top = Math.min(...rim);
