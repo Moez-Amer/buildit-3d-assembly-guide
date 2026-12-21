@@ -160,6 +160,10 @@ HTTPS is required for getUserMedia (live camera) on phones.
   Check `merged-boards` warns when a part's shape is several thin boards (a drawer drawn as one box).
 - `npm run xcheck -- <id> [from] [to]` (dev server running): manual page next to the app's 3D view for every step,
   into server/data/xcheck/<id>/. Use it after every scan: the automatic check cannot see disagreement with the paper.
+- `npm run audit3d [-- ids] [--save name | --compare name]` (dev server running, 21 Dec 2026): runs the viewer on every
+  stored guide and reports what the check cannot see, because the viewer makes it (boards passing through each other on
+  the floor or in working positions); `--save`/`--compare` list every piece a change moved. Run it before and after
+  every change to Viewer.js or guide.js, so a fix is a rule for all guides, measured on all of them, not a patch for one.
 - Hardware models (7 Nov 2026): `assets/blender/hardware.py` builds them in Blender (`npm run models`, needs Blender 5.2) and
   exports `web/public/models/hardware.glb` (~400 KB: dowel, cam_screw, cam_lock, screw, allen_bolt, knob, foot, cap, hinge,
   hinge_plate; each form under 2,000 triangles). Viewer axes, mm, built along +x; children "head"/"shaft" scale with d_mm/len_mm;
@@ -281,7 +285,9 @@ Millimetres. World axes: x = left→right, y = up from the floor, z = back(0)→
   `measure: [{edge:"+z", mm:37}]` (14 Dec 2026) = a distance the manual prints from the board's edge to `at`. It wins over the
   estimate: normalizeGuide moves the piece there (a fitting takes its own screws along). The build screen draws it as a
   black dimension line with the number, in the step the piece goes in; "Sizes" button (key M, only on steps that have one)
-  turns it off. Screws on a shaped fitting sit on the fitting, not under it (Viewer.js).
+  turns it off. Screws on a shaped fitting sit on the fitting, not under it (Viewer.js): on top of the material that
+  rests on the board along the screw's line and what lies on it without a gap, never on a part that stands off it (21 Dec
+  2026: castor screws sat on top of the wheels; runner screws now sit on the runner's base, under its sliding rail).
 - `holes`: extra pre-drilled holes `{panel, face, at, d}` (hardware holes are added automatically)
 - `steps`: `{title, text, need:[[id, qty]], tools?, tip, warn, confidence, page}`. Step 0 (parts check) is implicit.
   `tools` (19 Dec 2026): names from the top-level `tools` (or a packed tool's part id) that the manual shows in that step; left

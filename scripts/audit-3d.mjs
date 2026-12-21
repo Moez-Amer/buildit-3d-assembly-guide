@@ -1,0 +1,106 @@
+// What the 3D view makes of every stored guide, measured in the viewer itself.
+// The automatic check (web/src/check.js) tests the guide data. The viewer adds geometry of its own on top: where loose
+// boards lie, where working positions are set down, where screw heads sit on fittings. Nothing tested that, and the
+// errors seen on 21 Dec 2026 were there (two cabinet sides lying inside each other, castor screws on top of the wheels).
+// Use it after every change to Viewer.js or guide.js, so a fix is measured on all guides, not on the one that showed it.
+//   node scripts/audit-3d.mjs                     problems in every guide
+//   node scripts/audit-3d.mjs --save before       also keep where every piece is, in every pose
+//   node scripts/audit-3d.mjs --compare before    list the pieces that moved since that snapshot (what a change did)
+//   node scripts/audit-3d.mjs <id> …              only these guides ("example" = the example bookcase)
+// Needs `npm run dev` (the viewer runs in web/render.html). Snapshots: server/data/audit3d/<name>/<id>.txt.
+// Problems it reports:
+//   clash  two boards pass through each other while one lies on the floor or in a working position
+//          (boards that are both in their final place are the check's job; boards turned together as one group too)
+import 'dotenv/config';
+import { chromium } from 'playwright-core';
+import { readFile, mkdir, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { findBrowser } from '../server/render.js';
+import { listGuideRows, getProcessedGuide } from '../server/guide-store.js';
+import { normalizeGuide } from '../web/src/guide.js';
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const args = process.argv.slice(2), opt = k => { const i = args.indexOf(k); return i >= 0 ? args.splice(i, 2)[1] : null; };
+const save = opt('--save'), compare = opt('--compare'), only = args;
+const base = `https://localhost:${process.env.WEB_PORT || 5173}`;
+const snapDir = name => path.join(root, 'server', 'data', 'audit3d', name);
+
+const guides = [];
+if (!only.length || only.includes('example')) guides.push(['example', JSON.parse(await readFile(path.join(root, 'web/public/examples/bookcase.json'), 'utf8'))]);
+for (const row of await listGuideRows()) {
+  if (only.length && !only.includes(row.id)) continue;
+  try { const g = await getProcessedGuide(row.id); if (g?.panels?.length) guides.push([row.id, g]); } catch (e) { console.log(row.id, 'could not be read:', e.message); }
+}
+const exe = findBrowser();
+if (!exe) { console.log('No Chrome found. Set RENDER_BROWSER or run: npx playwright-core install chromium'); process.exit(1); }
+const browser = await chromium.launch({ executablePath: exe, args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-certificate-errors'] });
+const ctx = await browser.newContext({ viewport: { width: 640, height: 480 }, ignoreHTTPSErrors: true, reducedMotion: 'reduce' });
+if (save) await mkdir(snapDir(save), { recursive: true });
+
+let problems = 0, moved = 0;
+for (const [id, raw] of guides) {
+  let g; try { g = normalizeGuide(structuredClone(raw)); } catch (e) { console.log(id, 'does not normalize:', e.message); continue; }
+  const page = await ctx.newPage();
+  await page.goto(`${base}/render.html`, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => window.renderReady, null, { timeout: 60000 });
+  const r = await page.evaluate(async g => {
+    const { Viewer } = await import('/src/viewer/Viewer.js');
+    const c = document.createElement('canvas'), l = document.createElement('div'); document.body.append(c, l);
+    const v = new Viewer(c, l, { colors: { wood: '#D6B98E', accent: '#FFB300', edge: '#2A2520' }, reducedMotion: true });
+    v.load(g);
+    const r3 = p => [p.x, p.y, p.z].map(Math.round).join(',');
+    const boards = v.objs.filter(o => o.size && o.kfs && !o.context);
+    // the box a board fills in a keyframe (axis-aligned around its turned corners)
+    const boxOf = (o, k) => {
+      const V = k.P.constructor, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+      for (let c = 0; c < 8; c++) {
+        const p = new V((c & 1 ? 0.5 : -0.5) * o.size[0], (c & 2 ? 0.5 : -0.5) * o.size[1], (c & 4 ? 0.5 : -0.5) * o.size[2]).applyQuaternion(k.Q).add(k.P);
+        ['x', 'y', 'z'].forEach((a, n) => { lo[n] = Math.min(lo[n], p[a]); hi[n] = Math.max(hi[n], p[a]); });
+      }
+      return { lo, hi };
+    };
+    const clash = {};
+    for (let s = 0; s <= v.N; s++) {
+      const at = boards.map(o => {
+        let i = -1; o.kfs.forEach((f, j) => { if (f.s <= s) i = j; });
+        if (i < 0) return null;
+        const k = o.kfs[i], last = i === o.kfs.length - 1;
+        return { o, b: boxOf(o, k), gk: k.gk, still: last || (!k.gk && i > 0), where: i === 0 && o.kfs.length > 1 ? 'on the floor' : k.gk ? `in ${k.gk}` : 'in place' };
+      });
+      for (let a = 0; a < at.length; a++) for (let b = a + 1; b < at.length; b++) {
+        const A = at[a], B = at[b];
+        if (!A || !B || (A.still && B.still) || (A.gk && A.gk === B.gk)) continue;
+        const d = [0, 1, 2].map(n => Math.min(A.b.hi[n], B.b.hi[n]) - Math.max(A.b.lo[n], B.b.lo[n]));
+        if (Math.min(...d) <= 3) continue;
+        const k = `${A.o.key} (${A.where}) and ${B.o.key} (${B.where})`;
+        (clash[k] ||= []).push(s);
+      }
+    }
+    // where every piece is: boards in each keyframe, hardware on its board
+    const snap = v.objs.map(o => `${o.key} ${o.kfs.map(k => `${k.s}:${r3(k.P)}`).join(' ')}${o.on ? ` on ${o.on}` : ''}`).sort();
+    v.dispose?.(); c.remove(); l.remove();
+    return { clash: Object.entries(clash).map(([k, s]) => `clash  ${k} pass through each other in step${s.length > 1 ? 's' : ''} ${s[0]}${s.length > 1 ? `-${s.at(-1)}` : ''}`), snap };
+  }, g).catch(e => ({ error: e.message.split('\n')[0] }));
+  await page.close();
+  if (r.error) { console.log(`${id}: viewer error: ${r.error}`); problems++; continue; }
+  const lines = [...r.clash];
+  if (compare) {
+    const file = path.join(snapDir(compare), `${id}.txt`);
+    if (!existsSync(file)) lines.push('new    (not in the snapshot)');
+    else {
+      const was = new Map((await readFile(file, 'utf8')).split('\n').filter(Boolean).map(l => [l.split(' ')[0], l]));
+      const now = r.snap.filter(l => was.get(l.split(' ')[0]) !== l);
+      moved += now.length;
+      if (now.length) lines.push(`moved  ${now.length} piece${now.length > 1 ? 's' : ''}: ${now.slice(0, 12).map(l => l.split(' ')[0]).join(', ')}${now.length > 12 ? ', …' : ''}`);
+    }
+  }
+  if (save) await writeFile(path.join(snapDir(save), `${id}.txt`), r.snap.join('\n') + '\n');
+  problems += r.clash.length;
+  console.log(`${id} ${(raw.product || '').slice(0, 40)}${lines.length ? '' : ': ok'}`);
+  lines.forEach(l => console.log(`  ${l}`));
+}
+await browser.close();
+console.log(`\n${guides.length} guides, ${problems} problem${problems === 1 ? '' : 's'}${compare ? `, ${moved} piece${moved === 1 ? '' : 's'} moved since "${compare}"` : ''}`);
+process.exit(problems ? 1 : 0);
