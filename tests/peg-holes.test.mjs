@@ -12,6 +12,7 @@ const cabinet = hardware => normalizeGuide({
     C: { name: 'Cam screw', qty: 4, kind: 'cam_screw' },
     J: { name: 'Joining screw', qty: 4, kind: 'allen_bolt', len_mm: 50, d_mm: 7 },
     W: { name: 'Short screw', qty: 4, kind: 'screw', len_mm: 16 },
+    F: { name: 'Corner bracket', qty: 1, kind: 'bracket', shape: [{ type: 'box', at: [0, 1.5, 0], size: [20, 3, 20], mat: 'metal' }] },
   },
   panels: [
     { key: 'B1', part: 'B', pos: [0, 108, 150], step: 1 },
@@ -19,7 +20,7 @@ const cabinet = hardware => normalizeGuide({
     { key: 'SR', part: 'S', pos: [208, 300, 150], step: 2 },
   ],
   hardware,
-  steps: [{ title: 'Dowels', text: '', need: [] }, { title: 'Sides', text: '', need: [] }],
+  steps: [{ title: 'Dowels', text: '', need: [] }, { title: 'Sides', text: '', need: [] }, { title: 'Bracket', text: '', need: [] }],
 });
 const hole = (g, i) => pegHole(g.hardware[i], g.parts, g.panels);
 
@@ -62,4 +63,21 @@ test('a screw too short to reach past its own board, or with no board behind it,
   const g = cabinet([{ part: 'W', panel: 'SL', at: [-8, -192, 0], dir: '-x', step: 2 }, { part: 'J', panel: 'SL', at: [-8, 100, 0], dir: '-x', step: 2 }]);
   assert.equal(intoEdge(g.hardware[0], g.parts, g.panels), null);
   assert.equal(intoEdge(g.hardware[1], g.parts, g.panels), null);
+});
+
+// a bracket fitted in step 3 on the outside of the left side, over the head of the joining screw put in at step 2
+const bracket = { part: 'F', panel: 'SL', at: [-8, -192, 15], dir: '-x', step: 3 };
+
+test('a screw head that a later fitting would cover moves the least that clears it, along the edge it goes into', () => {
+  const g = cabinet([{ part: 'J', panel: 'SL', at: [-8, -192, 0], dir: '-x', step: 2 }, bracket]);
+  assert.deepEqual(g.hardware[0].at, [-8, -192, -2]);
+});
+
+test('a screw put in after the fitting, or at a printed distance, stays where it is', () => {
+  const g = cabinet([
+    { part: 'J', panel: 'SL', at: [-8, -192, 0], dir: '-x', step: 3 },
+    { part: 'J', panel: 'SR', at: [8, -192, 0], dir: '+x', step: 2, measure: [{ edge: '+z', mm: 150 }] },
+    bracket, { ...bracket, panel: 'SR', at: [8, -192, 15], dir: '+x' },
+  ]);
+  assert.deepEqual(g.hardware.map(h => h.at[2]), [0, 0, 15, 15]);
 });

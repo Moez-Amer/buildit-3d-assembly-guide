@@ -155,6 +155,15 @@ export function shapeToBoard(dir, roll = 0) {
   const [X, Y, Z] = shapeAxes(dir, roll);
   return v => [0, 1, 2].map(i => v[0] * X[i] + v[1] * Y[i] + v[2] * Z[i]);
 }
+/** The boxes a hardware shape fills on its board, in board coordinates relative to the piece's "at". */
+export function shapeFootprint(shape, dir, roll = 0) {
+  const map = shapeToBoard(dir, roll);
+  return shapeBoxes(shape).map(bx => {
+    const c = [];
+    for (const x of [bx.min[0], bx.max[0]]) for (const y of [bx.min[1], bx.max[1]]) for (const z of [bx.min[2], bx.max[2]]) c.push(map([x, y, z]));
+    return { min: [0, 1, 2].map(i => Math.min(...c.map(q => q[i]))), max: [0, 1, 2].map(i => Math.max(...c.map(q => q[i]))) };
+  });
+}
 
 /** Undo rotate(v, rotDeg). */
 export function unrotate(v, rotDeg) {
@@ -366,6 +375,7 @@ export function normalizeGuide(raw) {
     const h = hardware[i];
     if (hardware.some((o, j) => j < i && o.part === h.part && o.panel === h.panel && o.dir === h.dir && Math.hypot(...o.at.map((v, k) => v - h.at[k])) < 1)) hardware.splice(i, 1);
   }
+  clearHeads(panels, hardware, parts);
   const groups = (Array.isArray(raw.groups) ? raw.groups : []).map((gr, i) => {
     const until = clampInt(gr?.until, 1, N, N), from = gr?.from == null ? null : clampInt(gr.from, 1, N, 1);
     return {
@@ -569,6 +579,50 @@ export function intoEdge(h, parts, panels) {
   if (!t || (parts[h.part].len_mm || 0) < thick + t.entry + 10) return null;
   const thin = [0, 1, 2].reduce((m, j) => (t.R.half[j] < t.R.half[m] ? j : m), 0);
   return Math.abs(t.d[thin]) < 0.5 ? t.R.p : null;
+}
+const HEADED = ['screw', 'allen_bolt', 'bolt', 'nail'];
+const headRadius = p => (p.kind === 'allen_bolt' || p.kind === 'bolt' ? 0.85 * (p.d_mm || 6) : p.d_mm || 4);
+/**
+ * A traced fitting put on in a later step (a foot, a bracket) does not cover the head of a screw that joins its board to
+ * another board in that face: a manual keeps them apart, and the scan's estimate of where each goes is rough (LINE 2L,
+ * 21 Dec 2026: the back joining screws, 73 mm from the edge, peeped out from under the feet fitted next; the manual has
+ * them 37 mm clear of the feet's hole line). Such a screw moves the least that clears the fitting (1 mm round its head),
+ * at most 25 mm, only along the board it goes into (along an edge, not across it), staying on both boards and clear of
+ * other pieces on its board. Pieces on its spot (a washer, a cover cap) go along. A printed distance ("measure") wins.
+ */
+function clearHeads(panels, hardware, parts) {
+  const fits = hardware.filter(f => parts[f.part].shape);
+  if (!fits.length) return;
+  for (const s of hardware) {
+    const sp = parts[s.part];
+    if (!HEADED.includes(sp.kind) || sp.shape || s.measure) continue;
+    const over = fits.filter(f => f.panel === s.panel && f.dir === s.dir && f.step > s.step);
+    if (!over.length) continue;
+    const ai = 'xyz'.indexOf(s.dir[1]), r = headRadius(sp) + 1;
+    const boxes = over.flatMap(f => shapeFootprint(parts[f.part].shape, f.dir, f.roll).map(b => ({ min: b.min.map((v, i) => v + f.at[i]), max: b.max.map((v, i) => v + f.at[i]) })));
+    const covered = at => boxes.some(b => [0, 1, 2].every(i => i === ai || (at[i] + r > b.min[i] && at[i] - r < b.max[i])));
+    if (!covered(s.at)) continue;
+    // the board it goes into, from the far face of its own board on
+    const own = panels.find(p => p.key === s.panel), size = !parts[own.part].shape && parts[own.part].size_mm;
+    const t = size && pegInto({ ...s, dir: (s.dir[0] === '+' ? '-' : '+') + s.dir[1] }, parts, panels);
+    if (!t) continue;
+    const thin = [0, 1, 2].reduce((m, j) => (t.R.half[j] < t.R.half[m] ? j : m), 0);
+    const along = [0, 1, 2].filter(k => k !== ai).map(k => ({ k, w: rotate(UNIT['+' + 'xyz'[k]], own.rot) }))
+      .filter(a => Math.abs(a.w[thin]) < 0.5 || Math.abs(t.d[thin]) > 0.5); // into an edge: only along it
+    const mates = hardware.filter(o => o !== s && o.panel === s.panel && o.dir === s.dir && Math.hypot(...o.at.map((v, i) => v - s.at[i])) < 3);
+    const others = hardware.filter(o => o !== s && !mates.includes(o) && !over.includes(o) && o.panel === s.panel);
+    const fitsAt = (a, delta) => {
+      const at = s.at.slice(); at[a.k] += delta;
+      if (Math.abs(at[a.k]) > size[a.k] / 2 - r || covered(at)) return false;
+      const m = [0, 1, 2].reduce((x, j) => (Math.abs(a.w[j]) > Math.abs(a.w[x]) ? j : x), 0), q = t.W[m] + delta * a.w[m];
+      if (q < t.R.min[m] + r || q > t.R.max[m] - r) return false;
+      return !others.some(o => Math.hypot(...[0, 1, 2].filter(i => i !== ai).map(i => o.at[i] - at[i])) < r + 4);
+    };
+    let best = null;
+    for (let d = 0.5; d <= 25 && !best; d += 0.5) for (const a of along) for (const delta of [d, -d]) if (!best && fitsAt(a, delta)) best = { k: a.k, delta };
+    if (!best) continue;
+    for (const o of [s, ...mates]) o.at[best.k] = Math.round((o.at[best.k] + best.delta) * 10) / 10;
+  }
 }
 /** How far a dowel or cam screw sticks out of its own board (into the board it joins), in mm. */
 export const pegReach = part => part.kind === 'dowel' ? (part.len_mm || 30) * 0.6 : Math.min(40, Math.max(12, (part.len_mm || 35) - 13));

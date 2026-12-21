@@ -311,6 +311,10 @@ Millimetres. World axes: x = left→right, y = up from the floor, z = back(0)→
   stood out of the base once the feet came in step 10). A joining screw driven through its board into another board's
   edge (`intoEdge` in guide.js: own board 12 mm or more, long enough to reach past it, no fitting, no washer) sits
   flush in a countersink, as manuals draw it; a cover cap sits on it there. 25 screws in 6 of 30 guides (21 Dec 2026).
+  A traced fitting put on later never covers the head of a screw that joins its board to another board in that face
+  (`clearHeads` in guide.js, normalizeGuide): the screw moves the least that clears it, at most 25 mm, along the board it
+  goes into (along an edge, never across it), staying on both boards and clear of other pieces; a screw with `measure`
+  stays. 21 Dec 2026: LINE 2L's back joining screws peeped out from under the feet (2 screws in 30 guides, 10.5 mm).
 - `holes`: extra pre-drilled holes `{panel, face, at, d}` (hardware holes are added automatically)
 - `steps`: `{title, text, need:[[id, qty]], tools?, tip, warn, confidence, page}`. Step 0 (parts check) is implicit.
   `tools` (19 Dec 2026): names from the top-level `tools` (or a packed tool's part id) that the manual shows in that step; left

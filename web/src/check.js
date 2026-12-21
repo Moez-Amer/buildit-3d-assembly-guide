@@ -1,7 +1,7 @@
 // Geometry and count checks for a normalized guide. Shared by server (repair pass) and client (warnings).
 // Each issue: { level: 'error'|'warn'|'info', code, step: 1-based step or null, msg, refs: [keys] }.
 // error = the 3D model is certainly inconsistent; warn = probably wrong; info = worth a look.
-import { PANEL, rotate, shapeBoxes, isBoard, shapeToBoard } from './guide.js';
+import { PANEL, rotate, shapeBoxes, isBoard, shapeFootprint } from './guide.js';
 import { FAMILIES, FAMILY_KINDS } from './fittings.js';
 import { solidOf, contact } from './collide.js';
 
@@ -371,14 +371,7 @@ export function checkGuide(g) {
   // ---- a fitting drawn from its own shape lies the way shapeToBoard says (the viewer draws it so): the screws that hold
   // it must go through it. If they only do when it is turned a quarter or half turn about its dir, it is drawn turned
   // (a bar handle standing up while its two screws sit side by side).
-  const footprint = (f, roll) => {
-    const map = shapeToBoard(f.dir, roll);
-    return shapeBoxes(P[f.part].shape).map(bx => {
-      const c = [];
-      for (const x of [bx.min[0], bx.max[0]]) for (const y of [bx.min[1], bx.max[1]]) for (const z of [bx.min[2], bx.max[2]]) c.push(map([x, y, z]));
-      return { min: [0, 1, 2].map(i => Math.min(...c.map(q => q[i]))), max: [0, 1, 2].map(i => Math.max(...c.map(q => q[i]))) };
-    });
-  };
+  const footprint = (f, roll) => shapeFootprint(P[f.part].shape, f.dir, roll);
   const shapedFits = g.hardware.filter(h => P[h.part].shape && isFitting(P[h.part]) && byKey[h.panel]);
   const flat = (a, b, ax) => Math.hypot(...[0, 1, 2].filter(i => i !== ax).map(i => a[i] - b[i]));
   const heldBy = new Map(shapedFits.map(f => [f, []]));
