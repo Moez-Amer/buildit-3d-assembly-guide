@@ -148,6 +148,11 @@ HTTPS is required for getUserMedia (live camera) on phones.
   the pin (a cylinder next to the leaf, along its face): until those screws go in, the leaf lies open flat as the
   manual draws a loose hinge (also in the parts picture); from then on it moves with that board (`poseLeaf`), so an open
   door takes it along. Meshes of a traced shape carry `userData.prim` (their primitive's index) for this.
+  (21 Dec 2026) A dowel or cam screw also makes its hole in the board it joins (`pegHole` in guide.js: in the face it
+  enters by, on its line; plain boards at right angles only), drawn from the parts check on, as a real board comes
+  drilled. A board that goes onto pegs comes in along them for the last part of its way, so they go into its holes
+  (`planPegs`): of two boards the later one moves; in one step the one that then comes from above, else the smaller
+  one, and it comes after the other. Not when the straight part would pass through a board or under the floor.
 - `web/src/viewer/parts3d.js`: 3D models: panel with holes, dowel, cam_screw, cam_lock, nail, shelf_pin, screw, bolt, bracket
 - Manual next to each step (7 Nov 2026): scans keep their manual in `server/data/pages/<id>/` (the PDF, or page JPEGs when
   the browser made them from a PDF; photos are not stored, their order is not page order). Guide field `manual`.

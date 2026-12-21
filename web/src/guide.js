@@ -537,12 +537,9 @@ function applyMeasures(panels, hardware, parts) {
 const UNIT = { '+x': [1, 0, 0], '-x': [-1, 0, 0], '+y': [0, 1, 0], '-y': [0, -1, 0], '+z': [0, 0, 1], '-z': [0, 0, -1] };
 const toDir = v => { const i = [0, 1, 2].reduce((m, k) => (Math.abs(v[k]) > Math.abs(v[m]) ? k : m), 0); return (v[i] > 0 ? '+' : '-') + 'xyz'[i]; };
 const rightAngles = rot => rot.every(d => Math.abs(d / 90 - Math.round(d / 90)) < 1e-6);
-/**
- * Where the cam lock for a cam screw goes: in the board the screw points into, in that board's broad face (the one
- * facing the middle of the piece), on the screw's line, about as deep as the screw sticks out.
- * The lock's board must be a plain board at right angles; the screw's may be shaped. Returns { panel, at, dir } or null.
- */
-export function camLockSpot(g, h, parts = g.parts, panels = g.panels) {
+// The board a dowel or cam screw points into, in the finished piece: plain boards at right angles only (the screw's own
+// board may be shaped). W = the point on its own board's face, d = its direction, entry = the gap to the other board (mm).
+function pegInto(h, parts, panels) {
   const box = p => { const half = halfExtent(p, parts); return { p, half, min: p.pos.map((v, i) => v - half[i]), max: p.pos.map((v, i) => v + half[i]) }; };
   const boards = panels.filter(p => !parts[p.part].shape && parts[p.part].size_mm && rightAngles(p.rot)).map(box);
   const sp = panels.find(p => p.key === h.panel);
@@ -555,9 +552,20 @@ export function camLockSpot(g, h, parts = g.parts, panels = g.panels) {
   const inside = (b, q) => [0, 1, 2].every(i => q[i] > b.min[i] - 0.5 && q[i] < b.max[i] + 0.5);
   let R = null, entry = 0;
   for (let t = 0; t <= 15 && !R; t += 0.5) { const q = W.map((v, i) => v + d[i] * (t + 1)); R = boards.find(b => b !== S && inside(b, q)) || null; entry = t; }
-  if (!R) return null;
-  const sticks = Math.min(40, Math.max(12, (parts[h.part].len_mm || 35) - 13));
-  const P = W.map((v, i) => v + d[i] * (entry + sticks));
+  return R && { R, W, d, entry, boards };
+}
+/** How far a dowel or cam screw sticks out of its own board (into the board it joins), in mm. */
+export const pegReach = part => part.kind === 'dowel' ? (part.len_mm || 30) * 0.6 : Math.min(40, Math.max(12, (part.len_mm || 35) - 13));
+/**
+ * Where the cam lock for a cam screw goes: in the board the screw points into, in that board's broad face (the one
+ * facing the middle of the piece), on the screw's line, about as deep as the screw sticks out.
+ * The lock's board must be a plain board at right angles; the screw's may be shaped. Returns { panel, at, dir } or null.
+ */
+export function camLockSpot(g, h, parts = g.parts, panels = g.panels) {
+  const t = pegInto(h, parts, panels);
+  if (!t) return null;
+  const { R, W, d, entry, boards } = t;
+  const P = W.map((v, i) => v + d[i] * (entry + pegReach({ ...parts[h.part], kind: 'cam_screw' })));
   const across = [0, 1, 2].filter(k => Math.abs(d[k]) < 0.5);
   const k = across.reduce((m, j) => (R.half[j] < R.half[m] ? j : m), across[0]);
   const mid = [0, 1, 2].map(i => (Math.min(...boards.map(b => b.min[i])) + Math.max(...boards.map(b => b.max[i]))) / 2);
@@ -566,6 +574,24 @@ export function camLockSpot(g, h, parts = g.parts, panels = g.panels) {
   if (![0, 1, 2].every(i => i === k || (P[i] > R.min[i] + 5 && P[i] < R.max[i] - 5))) return null; // would not sit in the board
   const n = [0, 0, 0]; n[k] = sgn;
   return { panel: R.p.key, at: unrotate(P.map((v, i) => v - R.p.pos[i]), R.p.rot), dir: toDir(unrotate(n, R.p.rot)) };
+}
+/**
+ * The hole a dowel or cam screw goes into in the board it joins: in the face it enters by, on its line. A real board
+ * comes with it drilled, so the viewer draws it (from the parts check on) and the board goes onto the peg there.
+ * Returns { panel, face, at, d } in that board's axes, or null (no plain board at right angles in front of it).
+ */
+export function pegHole(h, parts, panels) {
+  const kind = parts[h.part]?.kind;
+  if (kind !== 'dowel' && kind !== 'cam_screw') return null;
+  const t = pegInto(h, parts, panels);
+  if (!t) return null;
+  const { R, W, d, entry } = t, size = parts[R.p.part].size_mm;
+  const face = toDir(unrotate(d.map(v => -v), R.p.rot)), fa = 'xyz'.indexOf(face[1]);
+  const at = unrotate(W.map((v, i) => v + d[i] * entry - R.p.pos[i]), R.p.rot);
+  at[fa] = (face[0] === '+' ? 1 : -1) * size[fa] / 2;
+  if (![0, 1, 2].every(i => i === fa || Math.abs(at[i]) < size[i] / 2 - 1)) return null; // the peg misses the face
+  const dm = parts[h.part].d_mm;
+  return { panel: R.p.key, face, at: at.map(v => Math.round(v * 100) / 100), d: kind === 'dowel' ? dm || 8 : dm ? dm + 2 : 8 };
 }
 // cam locks given without "at": pair each with a cam screw that points into its board, in order
 function placeAutoLocks(panels, hardware, parts) {

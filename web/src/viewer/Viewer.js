@@ -6,7 +6,7 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { makeMaterials, makeBody, makeHardware, makeTurnArrow, dirQuat, shapeQuat, fittingQuat, SELF_TURNING, dirVec, snapToFace, washerThick, HOLE_FOR } from './parts3d.js';
-import { PANEL, isFamily } from '../guide.js';
+import { PANEL, isFamily, pegHole, pegReach } from '../guide.js';
 import { FAMILY_KINDS } from '../fittings.js';
 import { splitStep, FASTENER } from '../substeps.js';
 
@@ -133,6 +133,11 @@ export class Viewer {
     // a hole the guide already lists (a hinge's cup hole, often) is not drawn twice
     const listed = (key, face, at, d) => holesOf[key].some(o => o.face === face && o.d >= d - 0.5 && Math.hypot(...o.at.map((v, i) => v - at[i])) < 1);
     guide.hardware.forEach(h => { const d = HOLE_FOR[P[h.part].kind] || 0; if (d && !listed(h.panel, h.dir, h.at, d)) holesOf[h.panel].push({ face: h.dir, at: h.at, d }); });
+    // the holes the dowels and cam screws go into in the board they join: a real board comes with them drilled
+    for (const h of guide.hardware) {
+      const m = pegHole(h, P, guide.panels);
+      if (m && holesOf[m.panel] && !holesOf[m.panel].some(o => o.face === m.face && Math.hypot(...o.at.map((v, i) => v - m.at[i])) < 4)) holesOf[m.panel].push(m);
+    }
     this.holesOf = holesOf;
 
     // panels: final pose, then a flat "on the floor" pose for step 0
@@ -295,7 +300,9 @@ export class Viewer {
       ghost.position.set(...it.p.pos); ghost.quaternion.copy(it.Q); ghost.visible = false;
       this.root.add(ghost); o.ghost = ghost;
     }
-    this.planSlides(panels.map(it => ({ key: it.p.key, box: worldBox(it), loose: P[it.p.part].in_box === false })));
+    const boardBoxes = panels.map(it => ({ key: it.p.key, box: worldBox(it), loose: P[it.p.part].in_box === false }));
+    this.planSlides(boardBoxes);
+    this.planPegs(panels, boardBoxes);
     const sizeOf = Object.fromEntries(panels.map(it => [it.p.key, it.size]));
     const shapedOf = Object.fromEntries(panels.map(it => [it.p.key, !!P[it.p.part].shape]));
     // a washer at the same spot as a screw or bolt: the screw head sits on top of it
@@ -631,6 +638,61 @@ export class Viewer {
     L.pivot.position.lerpVectors(ca, cb, pr).sub(c.clone().applyQuaternion(L.pivot.quaternion));
   }
 
+  /** A board that goes onto dowels or cam screws comes in along them for the last part of its way, as a person pushes
+   *  it on, so the pegs go into its holes (guide.js pegHole). Of two boards a peg joins, the one that comes later moves
+   *  along it; in the same step, the one that then comes from above (gravity), else the smaller one, and it comes after
+   *  the other (planSub). Both must be in the same pose (in place, or in one working position). The way in is the one
+   *  most of its pegs point along; pegs from opposite sides leave the board as it was. Sets kf.slide on the keyframe it
+   *  arrives with, unless that straight part would pass through a board already there or go under the floor.
+   *  boards: [{key, box (finished piece)}] */
+  planPegs(panels, boards) {
+    const P = this.guide.parts, byIt = Object.fromEntries(panels.map(it => [it.p.key, it]));
+    const box = Object.fromEntries(boards.map(b => [b.key, b.box]));
+    const arrival = key => this.byKey[key]?.kfs[1];
+    const poseAt = (key, s) => { let k = null; for (const f of this.byKey[key].kfs) if (f.s <= s) k = f; return k; };
+    const usable = key => byIt[key] && P[byIt[key].p.part].in_box !== false && arrival(key)?.s >= 1 && !arrival(key).rigid;
+    // the turn from the finished piece into the pose a board arrives in (a working position turns the whole piece)
+    const inPose = (key, v) => v.clone().applyQuaternion(arrival(key).Q.clone().multiply(byIt[key].Q.clone().invert()));
+    const vol = key => byIt[key].size.reduce((a, b) => a * b, 1);
+    const moves = new Map();
+    for (const h of this.guide.hardware) {
+      const m = pegHole(h, P, this.guide.panels);
+      if (!m || m.panel === h.panel || !usable(h.panel) || !usable(m.panel)) continue;
+      const H = h.panel, R = m.panel, a = arrival(H), b = arrival(R), s = Math.max(a.s, b.s);
+      if (h.step > s || poseAt(H, s).gk !== poseAt(R, s).gk) continue; // put in after both boards, or in different poses
+      const d = dirVec(h.dir).applyQuaternion(byIt[H].Q); // from its own board into the other, finished piece
+      // R moving comes from the side the peg points to; H moving brings its peg from behind
+      let mover = a.s > b.s ? H : R;
+      if (a.s === b.s) { const up = inPose(R, d).y; mover = Math.abs(up) > 0.5 ? (up > 0 ? R : H) : vol(H) < vol(R) ? H : R; }
+      if (!moves.has(mover)) moves.set(mover, []);
+      moves.get(mover).push({ out: mover === R ? d : d.clone().negate(), reach: pegReach(P[h.part]), onto: mover === R ? H : R, same: a.s === b.s });
+    }
+    const shrink = (b, mm) => { const c = b.clone(), z = b.getSize(new THREE.Vector3());
+      ['x', 'y', 'z'].forEach(a => { const d = Math.min(mm, Math.max(0, z[a] / 2 - 0.5)); c.min[a] += d; c.max[a] -= d; }); return c; };
+    for (const [key, outs] of moves) {
+      const it = byIt[key], o = this.byKey[key], k = arrival(key);
+      const near = v => outs.filter(x => x.out.dot(v) > 0.9).length;
+      const dir = outs.map(x => x.out).sort((a, b) => near(b) - near(a))[0];
+      if (outs.some(x => x.out.dot(dir) < -0.5)) continue;
+      const reach = Math.max(...outs.filter(x => x.out.dot(dir) > 0.9).map(x => x.reach)) + 25;
+      const onto = new Set(outs.filter(x => x.same).map(x => x.onto));
+      // the straight part, in the finished piece: clear of the boards already there and of those it goes onto
+      const mine = shrink(box[key], 1);
+      const walls = panels.filter(x => x !== it && arrival(x.p.key) && (arrival(x.p.key).s < k.s || onto.has(x.p.key)) && poseAt(x.p.key, k.s)?.gk === k.gk)
+        .map(x => shrink(box[x.p.key], 2)).filter(w => !mine.intersectsBox(w));
+      let free = true;
+      for (let x = 2; x <= reach && free; x += 2) { const b = mine.clone().translate(dir.clone().multiplyScalar(x)); free = !walls.some(w => w.intersectsBox(b)); }
+      const out = inPose(key, dir);
+      const low = new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(), new THREE.Vector3(...it.size)).applyMatrix4(new THREE.Matrix4().compose(k.P, k.Q, ONE)).min.y;
+      if (!free || low + out.y * reach < -1) continue;
+      if (onto.size) o.onto = onto;
+      if (!(k.slide && k.slide.clone().sub(k.P).normalize().dot(out) > 0.9)) k.slide = k.P.clone().addScaledVector(out, reach);
+    }
+    // the order boards come in within a step: a board after the ones it goes onto
+    const depth = (key, seen = new Set()) => { const o = this.byKey[key]; if (!o.onto || seen.has(key)) return 0; seen.add(key); return 1 + Math.max(...[...o.onto].map(x => depth(x, seen))); };
+    for (const key of moves.keys()) this.byKey[key].ontoDepth = depth(key);
+  }
+
   /** Furniture from another box: drawn light and see-through with its outline, so the parts from this box stand out. */
   /** A door that gets fittings on its inside face once it is hung (the hinge screws into the door, a handle screwed from
    *  behind) stands open in those steps, turned 90° about its hinge edge, as a manual draws it; in the next step it is
@@ -741,7 +803,8 @@ export class Viewer {
     moving.forEach(o => (o.sub[s] = j)); added.forEach(o => (o.sub[s] = j)); turning.forEach(o => (o.tsub = j));
     // one start time per object; a group that turns over moves as one, so its boards share one start
     const unitOf = o => { const k = o.kfs.find((f, i) => i > 0 && f.s === s); return k?.rigid ? `group ${k.rigid.key}` : o.key; };
-    const units = [...new Set(moving.map(unitOf))];
+    // a board that goes onto the pegs of another one in the step (planPegs) comes after it
+    const units = [...new Set(moving.slice().sort((a, b) => (a.ontoDepth || 0) - (b.ontoDepth || 0)).map(unitOf))];
     moving.forEach(o => (o.delays[s] = units.indexOf(unitOf(o)) * 0.3));
     const hwStart = units.length ? units.length * 0.3 + 0.9 : 0, gap = Math.min(0.12, 1.6 / Math.max(1, added.length));
     // insert hardware panel by panel so the eye can follow; a fitting before the screws that hold it
