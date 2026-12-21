@@ -6,7 +6,7 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { makeMaterials, makeBody, makeHardware, makeTurnArrow, dirQuat, shapeQuat, fittingQuat, SELF_TURNING, dirVec, snapToFace, washerThick, HOLE_FOR } from './parts3d.js';
-import { PANEL, isFamily, pegHole, pegReach } from '../guide.js';
+import { PANEL, isFamily, pegHole, pegReach, intoEdge } from '../guide.js';
 import { FAMILY_KINDS } from '../fittings.js';
 import { splitStep, FASTENER } from '../substeps.js';
 
@@ -419,20 +419,29 @@ export class Viewer {
       return { lift, key };
     };
     const washerOf = {}, onOf = {};
+    const spotOf = h => x => x.panel === h.panel && x.dir === h.dir && Math.hypot(...atOf(x).map((v, i) => v - atOf(h)[i])) < 3;
+    const fitOf = Object.fromEntries(guide.hardware.filter(h => ['screw', 'bolt', 'allen_bolt', 'nail'].includes(P[h.part].kind) && !P[h.part].shape)
+      .map(h => [h.key, onFitting(h, atOf(h))]));
+    // a joining screw driven through its board into another board's edge sits in a countersink, its head flush with the
+    // face, as manuals draw it (LINE 2L's B2: "flush, not standing out"); not one that holds a fitting or has a washer.
+    // 0.5 mm stays out, so the head shows on the face, which has no hole drawn for it
+    const sunk = new Set(guide.hardware.filter(h => ['screw', 'allen_bolt'].includes(P[h.part].kind) && fitOf[h.key] && !fitOf[h.key].key
+      && !washers.some(spotOf(h)) && intoEdge(h, P, guide.panels)).map(h => h.key));
+    const sink = h => (sunk.has(h.key) ? headHeight(P[h.part]) - 0.5 : 0);
     for (const h of guide.hardware) {
       const part = P[h.part], kind = part.kind, at = atOf(h);
       const Q = quatOf(h);
       const Pp = new THREE.Vector3(...at);
-      const sameSpot = x => x.panel === h.panel && x.dir === h.dir && Math.hypot(...atOf(x).map((v, i) => v - at[i])) < 3;
+      const sameSpot = spotOf(h);
       if (['screw', 'bolt', 'allen_bolt', 'cap'].includes(kind)) {
         const w = washers.find(sameSpot);
         if (w) { Pp.add(dirVec(h.dir).multiplyScalar(washerThick(P[w.part].d_mm || 12))); if (kind !== 'cap') washerOf[w.key] ??= h.key; }
       }
-      if (['screw', 'bolt', 'allen_bolt', 'nail'].includes(kind) && !part.shape) { const f = onFitting(h, at); Pp.addScaledVector(dirVec(h.dir), f.lift); onOf[h.key] = f.key; }
+      if (fitOf[h.key]) { const f = fitOf[h.key]; Pp.addScaledVector(dirVec(h.dir), f.lift - sink(h)); onOf[h.key] = f.key; }
       if (kind === 'cap') {
         // a cover cap sits on the head of the bolt or screw in the same hole, not inside it
         const b = guide.hardware.find(x => x !== h && ['screw', 'bolt', 'allen_bolt'].includes(P[x.part].kind) && sameSpot(x));
-        if (b) Pp.add(dirVec(h.dir).multiplyScalar(headHeight(P[b.part])));
+        if (b) Pp.add(dirVec(h.dir).multiplyScalar(headHeight(P[b.part]) - sink(b)));
       }
       const from = Pp.clone().add(dirVec(h.dir).multiplyScalar(kind === 'nail' ? 45 : 65 + (part.len_mm || 0) * 0.6));
       const o = this.addObj({ key: h.key, part: h.part, kind, parent: h.panel, build: withArm(h), matKey: `${h.part}|${h.step}`,

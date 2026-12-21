@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeGuide, pegHole, pegReach } from '../web/src/guide.js';
+import { normalizeGuide, pegHole, pegReach, intoEdge } from '../web/src/guide.js';
 
 // a bottom between two sides: dowels in the bottom's ends, cam screws in the sides
 const cabinet = hardware => normalizeGuide({
@@ -10,6 +10,8 @@ const cabinet = hardware => normalizeGuide({
     D: { name: 'Wooden dowel', qty: 4, kind: 'dowel' },
     T: { name: 'Thin dowel', qty: 4, kind: 'dowel', d_mm: 6 },
     C: { name: 'Cam screw', qty: 4, kind: 'cam_screw' },
+    J: { name: 'Joining screw', qty: 4, kind: 'allen_bolt', len_mm: 50, d_mm: 7 },
+    W: { name: 'Short screw', qty: 4, kind: 'screw', len_mm: 16 },
   },
   panels: [
     { key: 'B1', part: 'B', pos: [0, 108, 150], step: 1 },
@@ -49,4 +51,15 @@ test('screws make no peg hole', () => {
 test('how far a peg reaches into the other board', () => {
   assert.equal(pegReach({ kind: 'dowel', len_mm: 40 }), 24);
   assert.equal(pegReach({ kind: 'cam_screw' }), 22);
+});
+
+test('a joining screw through a side into the end of the bottom goes in by that edge (its head sits flush)', () => {
+  const g = cabinet([{ part: 'J', panel: 'SL', at: [-8, -192, 0], dir: '-x', step: 2 }]);
+  assert.equal(intoEdge(g.hardware[0], g.parts, g.panels)?.key, 'B1');
+});
+
+test('a screw too short to reach past its own board, or with no board behind it, is not a joining screw', () => {
+  const g = cabinet([{ part: 'W', panel: 'SL', at: [-8, -192, 0], dir: '-x', step: 2 }, { part: 'J', panel: 'SL', at: [-8, 100, 0], dir: '-x', step: 2 }]);
+  assert.equal(intoEdge(g.hardware[0], g.parts, g.panels), null);
+  assert.equal(intoEdge(g.hardware[1], g.parts, g.panels), null);
 });

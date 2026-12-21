@@ -554,6 +554,22 @@ function pegInto(h, parts, panels) {
   for (let t = 0; t <= 15 && !R; t += 0.5) { const q = W.map((v, i) => v + d[i] * (t + 1)); R = boards.find(b => b !== S && inside(b, q)) || null; entry = t; }
   return R && { R, W, d, entry, boards };
 }
+/**
+ * A screw or bolt driven through its own board into the edge of another one (a joining screw through a base into a side
+ * panel's edge): its own board is at least 12 mm thick, the screw is long enough to reach well into the next board on
+ * its line, and that board lies with its broad faces along it. Such a screw is countersunk, its head flush with the face
+ * (manuals draw "flush, not standing out"). Plain boards at right angles only. Returns the board it goes into, or null.
+ */
+export function intoEdge(h, parts, panels) {
+  const own = panels.find(p => p.key === h.panel), sz = own && !parts[own.part]?.shape && parts[own.part]?.size_mm;
+  const thick = sz && sz['xyz'.indexOf(h.dir[1])];
+  if (!thick || thick < 12) return null;
+  // from the far face of its own board on, the way the screw goes
+  const t = pegInto({ ...h, dir: (h.dir[0] === '+' ? '-' : '+') + h.dir[1] }, parts, panels);
+  if (!t || (parts[h.part].len_mm || 0) < thick + t.entry + 10) return null;
+  const thin = [0, 1, 2].reduce((m, j) => (t.R.half[j] < t.R.half[m] ? j : m), 0);
+  return Math.abs(t.d[thin]) < 0.5 ? t.R.p : null;
+}
 /** How far a dowel or cam screw sticks out of its own board (into the board it joins), in mm. */
 export const pegReach = part => part.kind === 'dowel' ? (part.len_mm || 30) * 0.6 : Math.min(40, Math.max(12, (part.len_mm || 35) - 13));
 /**
