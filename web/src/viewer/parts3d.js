@@ -310,8 +310,8 @@ function grilleGeo(q) {
 /** A part made of shape primitives (see guide.js). Coordinates are the part's own, in mm. */
 export function makeShape(part, holes, M) {
   const g = new THREE.Group(), def = part.material || (part.finish === 'hardboard' ? 'hardboard' : 'wood');
-  for (const q of part.shape) {
-    const name = q.mat || def, color = q.color || part.color;
+  part.shape.forEach((q, prim) => {
+    const n0 = g.children.length, name = q.mat || def, color = q.color || part.color;
     let meshes = [];
     if (q.type === 'box') {
       const [w, h, d] = q.size, r = Math.min(q.r, Math.min(w, h, d) / 2 - 0.01);
@@ -352,7 +352,9 @@ export function makeShape(part, holes, M) {
       meshes.push(aligned(new THREE.Mesh(bladesGeo(q), mt), q), aligned(new THREE.Mesh(hubGeo(q), mt), q));
     } else if (q.type === 'grille') meshes.push(aligned(new THREE.Mesh(grilleGeo(q), shapeMat(name, color, M, q.d, true)), q));
     meshes.forEach(m => { m.castShadow = m.receiveShadow = true; g.add(m); });
-  }
+    // which primitive each mesh and outline was made from (the viewer turns a hinge's leaf on its own)
+    g.children.slice(n0).forEach(m => { m.userData.prim = prim; });
+  });
   for (const hole of holes) g.add(disc(Math.max(1, hole.d / 2), M.hole, hole.at, hole.face));
   return g;
 }

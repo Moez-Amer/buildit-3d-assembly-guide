@@ -142,6 +142,12 @@ HTTPS is required for getUserMedia (live camera) on phones.
   (19 Dec 2026) A part whose straight way into its final place would pass through boards already there slides in
   through a free side instead (`planSlides`: front first, then top, back, sides), e.g. drawers from the front. The camera
   may turn under the piece (max 166°) to see fittings put in from below.
+  (21 Dec 2026) A hinge drawn as a traced shape (name or kind says hinge) is one rigid shape in the finished, shut
+  position, so its door leaf stood up at 90° on the loose side panel and stayed behind when the door stood open.
+  `planLeaves` finds the leaf (the meshes another board's screws go through, plus what hangs on them beyond the pin) and
+  the pin (a cylinder next to the leaf, along its face): until those screws go in, the leaf lies open flat as the
+  manual draws a loose hinge (also in the parts picture); from then on it moves with that board (`poseLeaf`), so an open
+  door takes it along. Meshes of a traced shape carry `userData.prim` (their primitive's index) for this.
 - `web/src/viewer/parts3d.js`: 3D models: panel with holes, dowel, cam_screw, cam_lock, nail, shelf_pin, screw, bolt, bracket
 - Manual next to each step (7 Nov 2026): scans keep their manual in `server/data/pages/<id>/` (the PDF, or page JPEGs when
   the browser made them from a PDF; photos are not stored, their order is not page order). Guide field `manual`.

@@ -11,6 +11,7 @@
 // Problems it reports:
 //   clash  two boards pass through each other while one lies on the floor or in a working position
 //          (boards that are both in their final place are the check's job; boards turned together as one group too)
+// Snapshots also list the hinge leaves that turn on their own (leaf:<piece>), so --compare shows where that rule applies.
 import 'dotenv/config';
 import { chromium } from 'playwright-core';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
@@ -79,7 +80,9 @@ for (const [id, raw] of guides) {
       }
     }
     // where every piece is: boards in each keyframe, hardware on its board
-    const snap = v.objs.map(o => `${o.key} ${o.kfs.map(k => `${k.s}:${r3(k.P)}`).join(' ')}${o.on ? ` on ${o.on}` : ''}`).sort();
+    const snap = v.objs.map(o => `${o.key} ${o.kfs.map(k => `${k.s}:${r3(k.P)}`).join(' ')}${o.on ? ` on ${o.on}` : ''}`)
+      // hinge leaves that turn on their own (Viewer.planLeaves): with which board, from which step, open flat before
+      .concat((v.leaves || []).map(L => `leaf:${L.h.key} with ${L.other} from ${L.A}${L.flat ? ' open before' : ''}`)).sort();
     v.dispose?.(); c.remove(); l.remove();
     return { clash: Object.entries(clash).map(([k, s]) => `clash  ${k} pass through each other in step${s.length > 1 ? 's' : ''} ${s[0]}${s.length > 1 ? `-${s.at(-1)}` : ''}`), snap };
   }, g).catch(e => ({ error: e.message.split('\n')[0] }));

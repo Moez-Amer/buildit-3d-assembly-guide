@@ -13,7 +13,7 @@ import { splitStep, FASTENER } from '../substeps.js';
 const PI = Math.PI;
 const DUR = 1.3;
 const SLIDE = 0.55; // share of a slide-in move spent getting to the spot outside; the rest is the straight way in
-const _turn = new THREE.Quaternion(), _inv = new THREE.Quaternion(), _part = new THREE.Quaternion(), _mid = new THREE.Vector3(); // reused every frame
+const _turn = new THREE.Quaternion(), _inv = new THREE.Quaternion(), _part = new THREE.Quaternion(), _mid = new THREE.Vector3(), _leafA = new THREE.Matrix4(); // reused every frame
 const ease = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 // dark parts need a stronger glow, or the yellow mixes with the black into brown and the part looks brown
 const glowGain = m => { const c = m.color || new THREE.Color(1, 1, 1), l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; return 1 + 2.6 * Math.max(0, 0.6 - l); };
@@ -22,6 +22,19 @@ const headHeight = p => p.kind === 'allen_bolt' ? (p.d_mm || 6) : p.kind === 'bo
 // small pieces that get a dashed line to their hole, as in a paper manual (shaped fittings and brackets are big enough)
 const PATH_KINDS = new Set(['dowel', 'cam_screw', 'cam_lock', 'nail', 'shelf_pin', 'screw', 'bolt', 'allen_bolt', 'washer', 'nut', 'cap', 'knob', 'foot', ...FAMILY_KINDS]);
 const UP_ROT = { '+y': [0, 0, 0], '-y': [PI, 0, 0], '+x': [0, 0, PI / 2], '-x': [0, 0, -PI / 2], '+z': [-PI / 2, 0, 0], '-z': [PI / 2, 0, 0] };
+const HINGE = /hinge|scharnier|charni[eè]re/i;
+const ONE = new THREE.Vector3(1, 1, 1);
+/** Moves the meshes made from the given shape primitives into a group of their own inside g (same place on screen), so
+ *  they can turn on their own (a hinge's leaf). Returns that group. */
+function leafPivot(g, prims) {
+  const pivot = new THREE.Group(), moving = [];
+  g.updateMatrixWorld(true);
+  const toG = g.matrixWorld.clone().invert();
+  g.traverse(m => { if (m.userData.prim != null && prims.has(m.userData.prim)) moving.push(m); });
+  for (const m of moving) { m.matrixWorld.clone().premultiply(toG).decompose(m.position, m.quaternion, m.scale); pivot.add(m); }
+  g.add(pivot);
+  return pivot;
+}
 
 export class Viewer {
   constructor(canvas, labelsEl, { colors, reducedMotion = false, sizes = false, split = false, paths = false } = {}) {
@@ -166,7 +179,6 @@ export class Viewer {
 
     // groups the manual builds in another position (lying flat, on its back): one turn for the whole group, then
     // set down on the floor under its final place (or at its pos). Each board uses it from its own step until "until".
-    const ONE = new THREE.Vector3(1, 1, 1);
     const boxAt = (it, P, Q) => new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(), new THREE.Vector3(...it.size))
       .applyMatrix4(new THREE.Matrix4().compose(P, Q, ONE));
     const worldBox = it => boxAt(it, new THREE.Vector3(...it.p.pos), it.Q);
@@ -418,6 +430,9 @@ export class Viewer {
       if (PATH_KINDS.has(kind) && !part.shape) o.path = [new THREE.Vector3(...at), from.clone().add(dirVec(h.dir).multiplyScalar(30))];
     }
     for (const [w, k] of Object.entries(washerOf)) this.byKey[w].on = k;
+    // a traced hinge's leaf turns on its own (planLeaves): its meshes go into a group of their own inside the piece
+    this.leaves = this.planLeaves(finalOf, atOf, pieceM, modelOf);
+    for (const L of this.leaves) { L.o = this.byKey[L.h.key]; L.pivot = leafPivot(L.o.inner, L.prims); }
     // printed distances ("37 mm" from the front edge): a dimension line on the board, drawn in the step the piece goes in
     this.dims = [];
     for (const h of guide.hardware) {
@@ -500,13 +515,129 @@ export class Viewer {
     }
   }
 
+  /** A hinge drawn as a traced shape joins two boards: its leaf (the plate another board's screws go through, such as a
+   *  door plate) turns about the hinge's pin. Until those screws go in, the leaf lies open flat, as a manual draws a loose
+   *  hinge; from then on it moves with that board, so a door that stands open (planSwings) takes it along.
+   *  The leaf: the meshes the other board's screws go through, and what hangs on them beyond the pin. The pin: a
+   *  cylinder of the shape next to the leaf, along the leaf's face. Without a pin the leaf only follows its board.
+   *  All in the piece's own axes (+x out of its board). Returns [{h, other, A (the step its screws go in), screws,
+   *  prims, pin: {a, c} | null, flat: {q, p} | null, M (the piece in the finished piece), D (the other board there)}]. */
+  planLeaves(finalOf, atOf, pieceM, modelOf) {
+    const P = this.guide.parts, HW = this.guide.hardware, out = [], ray = new THREE.Raycaster();
+    const FIX = new Set(['screw', 'bolt', 'allen_bolt', 'nail']), X = new THREE.Vector3(1, 0, 0);
+    const vol = b => { const s = b.getSize(new THREE.Vector3()); return s.x * s.y * s.z; };
+    for (const h of HW) {
+      const part = P[h.part];
+      if (!part.shape || !finalOf[h.panel] || !(part.kind === 'hinge' || HINGE.test(part.name || ''))) continue;
+      const g = modelOf(h.part).group; g.updateMatrixWorld(true);
+      const meshes = []; g.traverse(m => { if (m.isMesh && m.userData.prim != null) meshes.push(m); });
+      const boxOf = new Map(meshes.map(m => [m, new THREE.Box3().setFromObject(m)]));
+      const toModel = pieceM(h).invert();
+      // the meshes a screw goes through: on its line, or around it (a screw in a hole passes the plate's rim)
+      const onLine = (p, d) => {
+        const u = new THREE.Vector3(Math.abs(d.x) < 0.9 ? 1 : 0, Math.abs(d.x) < 0.9 ? 0 : 1, 0).cross(d).normalize(), w = d.clone().cross(u), found = new Set();
+        for (const r of [0, 4, 7]) {
+          const count = new Map();
+          for (let i = 0; i < (r ? 8 : 1); i++) {
+            const t = (i * PI) / 4;
+            ray.set(p.clone().addScaledVector(u, r * Math.cos(t)).addScaledVector(w, r * Math.sin(t)).addScaledVector(d, 30), d.clone().negate()); ray.far = 35;
+            new Set(ray.intersectObjects(meshes, false).map(x => x.object)).forEach(m => count.set(m, (count.get(m) || 0) + 1));
+          }
+          count.forEach((n, m) => { if (!r || n >= 3) found.add(m); });
+        }
+        return found;
+      };
+      const byPanel = new Map();
+      for (const s of HW) {
+        if (!FIX.has(P[s.part].kind) || s.panel === h.panel || !finalOf[s.panel] || !this.byKey[s.panel]) continue;
+        const M = toModel.clone().multiply(finalOf[s.panel]), p = new THREE.Vector3(...atOf(s)).applyMatrix4(M);
+        if (p.length() > 250) continue;
+        const ms = onLine(p, dirVec(s.dir).transformDirection(M));
+        if (!ms.size) continue;
+        if (!byPanel.has(s.panel)) byPanel.set(s.panel, { screws: [], ms: new Set() });
+        byPanel.get(s.panel).screws.push(s); ms.forEach(m => byPanel.get(s.panel).ms.add(m));
+      }
+      if (!byPanel.size) continue;
+      // what rests on the piece's own board stays with it
+      const base = new Set(meshes.filter(m => boxOf.get(m).min.x <= 0.5));
+      const [other, e] = [...byPanel].sort((a, b) => b[1].screws.length - a[1].screws.length)[0];
+      const leaf = new Set([...e.ms].filter(m => !base.has(m)));
+      if (!leaf.size) continue;
+      const main = [...leaf].sort((a, b) => vol(boxOf.get(b)) - vol(boxOf.get(a)))[0];
+      main.geometry.computeBoundingBox();
+      const gs = main.geometry.boundingBox.getSize(new THREE.Vector3()).toArray();
+      const n = new THREE.Vector3().setComponent(gs.indexOf(Math.min(...gs)), 1).transformDirection(main.matrixWorld); // the leaf's face
+      const box = () => [...leaf].reduce((b, m) => b.union(boxOf.get(m)), new THREE.Box3());
+      let pin = null;
+      for (const m of meshes) {
+        if (leaf.has(m) || base.has(m) || part.shape[m.userData.prim]?.type !== 'cyl') continue;
+        const a = new THREE.Vector3(0, 1, 0).transformDirection(m.matrixWorld), c = new THREE.Vector3().setFromMatrixPosition(m.matrixWorld);
+        const dist = box().distanceToPoint(c);
+        if (Math.abs(a.dot(n)) < 0.35 && dist <= 20 && (!pin || dist < pin.dist)) pin = { m, a, c, dist };
+      }
+      let flat = null;
+      if (pin) {
+        // what hangs on the leaf beyond the pin turns with it
+        const u = box().getCenter(new THREE.Vector3()).sub(pin.c); u.addScaledVector(pin.a, -u.dot(pin.a)).normalize();
+        for (let grew = true; grew;) {
+          grew = false;
+          for (const m of meshes) {
+            if (leaf.has(m) || base.has(m) || m === pin.m || boxOf.get(m).getCenter(new THREE.Vector3()).sub(pin.c).dot(u) <= 0) continue;
+            if ([...leaf].some(l => boxOf.get(l).clone().expandByScalar(1.5).intersectsBox(boxOf.get(m)))) { leaf.add(m); grew = true; }
+          }
+        }
+        // open flat: turned about the pin until its face lies along the board, on the board, and reaching away from the rest
+        if (Math.abs(pin.a.x) < 0.5) {
+          const bc = meshes.filter(m => !leaf.has(m)).reduce((b, m) => b.union(boxOf.get(m)), new THREE.Box3()).getCenter(new THREE.Vector3());
+          const flat2 = n.clone().addScaledVector(pin.a, -n.dot(pin.a));
+          let best = null;
+          for (const t of [X, X.clone().negate()]) {
+            const tt = t.clone().addScaledVector(pin.a, -t.dot(pin.a));
+            const q = new THREE.Quaternion().setFromAxisAngle(pin.a, Math.atan2(pin.a.dot(flat2.clone().cross(tt)), flat2.dot(tt)));
+            const p = pin.c.clone().sub(pin.c.clone().applyQuaternion(q)), M = new THREE.Matrix4().compose(p, q, ONE);
+            const b = [...leaf].reduce((acc, m) => acc.union(boxOf.get(m).clone().applyMatrix4(M)), new THREE.Box3()), c = b.getCenter(new THREE.Vector3());
+            const score = (b.min.x >= -0.5 ? 0 : -1e4 + b.min.x * 100) + Math.hypot(c.y - bc.y, c.z - bc.z);
+            if (!best || score > best.score) best = { score, q, p };
+          }
+          flat = { q: best.q, p: best.p };
+        }
+      }
+      out.push({ h, other, A: Math.min(...e.screws.map(s => s.step)), screws: e.screws.map(s => s.key),
+        prims: new Set([...leaf].map(m => m.userData.prim)), pin: pin && { a: pin.a, c: pin.c }, flat, M: pieceM(h), D: finalOf[other] });
+    }
+    return out;
+  }
+
+  /** Where a hinge's leaf is at step s, sub-step j (planLeaves): open flat until the other board's screws go in, then
+   *  with that board; it turns while the board (or the first of those screws) comes in. */
+  poseLeaf(L, s, j) {
+    const o = L.o, other = this.byKey[L.other], board = this.byKey[L.h.panel];
+    if (!o.group.visible) return;
+    const isNew = x => x.kfs.some(k => k.s === L.A) && x.kfs[0].s <= L.A;
+    const movers = [other, ...L.screws.map(k => this.byKey[k])].filter(x => x && isNew(x));
+    const jt = movers.length ? Math.min(...movers.map(x => x.sub[L.A] ?? 0)) : 0;
+    const flat = L.flat ? _leafA.makeRotationFromQuaternion(L.flat.q).setPosition(L.flat.p) : _leafA.identity();
+    if (!other?.group.visible || s < L.A || (s === L.A && j < jt)) { L.pivot.position.setFromMatrixPosition(flat); L.pivot.quaternion.setFromRotationMatrix(flat); return; }
+    // the leaf in the piece's axes: the other board where it ends this step, against the finished piece
+    const end = x => { const m = new THREE.Matrix4().compose(x.endP, x.endQ, ONE); return x.endOpen ? m.multiply(new THREE.Matrix4().compose(x.swing.shift, x.swing.R, ONE)) : m; };
+    const T = end(board).multiply(new THREE.Matrix4().compose(o.kfs[0].P, o.kfs[0].Q, ONE)).invert()
+      .multiply(end(other)).multiply(L.D.clone().invert()).multiply(L.M);
+    const pr = s === L.A && j === jt && movers.length ? Math.max(...movers.filter(x => (x.sub[L.A] ?? 0) === jt).map(x => x.prog ?? 1)) : 1;
+    // turn about the pin (or the leaf's own middle): the pin's point moves in a straight line, the leaf turns on the way
+    const c = L.pin ? L.pin.c : new THREE.Vector3();
+    const qa = new THREE.Quaternion().setFromRotationMatrix(flat), qb = new THREE.Quaternion().setFromRotationMatrix(T);
+    const ca = c.clone().applyMatrix4(flat), cb = c.clone().applyMatrix4(T);
+    L.pivot.quaternion.copy(qa).slerp(qb, pr);
+    L.pivot.position.lerpVectors(ca, cb, pr).sub(c.clone().applyQuaternion(L.pivot.quaternion));
+  }
+
   /** Furniture from another box: drawn light and see-through with its outline, so the parts from this box stand out. */
   /** A door that gets fittings on its inside face once it is hung (the hinge screws into the door, a handle screwed from
    *  behind) stands open in those steps, turned 90° about its hinge edge, as a manual draws it; in the next step it is
    *  shut. A door: a board at the front of the piece, facing forward, with a hinge on it or on a board next to it.
    *  Sets o.swing = {steps, R, shift} (the turn in the door's own axes, about the line of its hinge edge). */
   planSwings(panels, finalOf, atOf) {
-    const P = this.guide.parts, HINGE = /hinge|scharnier|charni[eè]re/i;
+    const P = this.guide.parts;
     const hinges = this.guide.hardware.filter(h => finalOf[h.panel] && (P[h.part].kind === 'hinge' || (P[h.part].kind !== 'hinge_plate' && HINGE.test(P[h.part].name || ''))))
       .map(h => ({ h, w: new THREE.Vector3(...atOf(h)).applyMatrix4(finalOf[h.panel]) }));
     if (!hinges.length) return;
@@ -764,6 +895,7 @@ export class Viewer {
       if (isNew && idx === 0 && o.parent && oel < delay) { o.group.visible = false; continue; }
       o.group.visible = true;
       const p = !isNew || this.RM ? 1 : ease(Math.min(1, Math.max(0, (oel - delay) / DUR)));
+      o.prog = p;
       if (isNew) {
         const prev = idx > 0 ? o.kfs[idx - 1] : null;
         // sliding in (planSlides): turn and travel to the spot outside first, then straight in
@@ -786,6 +918,7 @@ export class Viewer {
       // a door being worked on from the inside stands open (planSwings), once it hangs in its place
       const open = o.swing && idx > 0 && !this.finished && o.swing.steps.has(s);
       if (open) { o.group.position.add(_mid.copy(o.swing.shift).applyQuaternion(o.group.quaternion)); o.group.quaternion.multiply(o.swing.R); }
+      o.endP = k.P; o.endQ = k.Q; o.endOpen = open; // where it is at the end of this (sub-)step, for the hinge leaves
       if (o.turnStep) {
         const t = s !== o.turnStep ? s > o.turnStep : o.tsub !== j ? o.tsub < j : null;
         const tp = t != null ? +t : this.RM ? 1 : ease(Math.min(1, Math.max(0, (el - o.tdelay) / DUR)));
@@ -793,6 +926,7 @@ export class Viewer {
       }
       if (o.ghost) o.ghost.visible = isNew && !open && s === o.kfs[o.kfs.length - 1].s && !this.RM && oel < delay + DUR * 0.98;
     }
+    for (const L of this.leaves || []) this.poseLeaf(L, s, j);
     (this.turnArrows || []).forEach(t => (t.a.visible = t.s === s && t.o.tsub === j));
     if (this.wall) this.wall.visible = s >= this.guide.scene.wall_step;
   }
@@ -1074,7 +1208,12 @@ export class Viewer {
         const inst = this.guide.panels.find(p => p.part === id);
         obj = makeBody(part, inst ? this.holesOf[inst.key] : [], this.M);
         const o = this.objs.find(x => x.key === inst?.key); if (o) obj.quaternion.copy(o.kfs[0].Q);
-      } else { obj = makeHardware(part.kind, this.M, { len: part.len_mm, d: part.d_mm }, part).group; obj.rotation.set(0.35, -0.5, part.kind === 'cam_lock' ? PI / 2 + 0.3 : 0.25); }
+      } else {
+        obj = makeHardware(part.kind, this.M, { len: part.len_mm, d: part.d_mm }, part).group; obj.rotation.set(0.35, -0.5, part.kind === 'cam_lock' ? PI / 2 + 0.3 : 0.25);
+        // a hinge as it comes out of the box: open flat, as the manual's parts list draws it
+        const L = (this.leaves || []).find(x => x.h.part === id && x.flat);
+        if (L) { const pv = leafPivot(obj, L.prims); pv.quaternion.copy(L.flat.q); pv.position.copy(L.flat.p); }
+      }
       const holder = new THREE.Group(); holder.add(obj); ts.add(holder);
       const box = new THREE.Box3().setFromObject(holder), c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()).length();
       const dir = part.kind === PANEL ? new THREE.Vector3(0.55, 1, 1.15) : new THREE.Vector3(0.3, 0.55, 1);
