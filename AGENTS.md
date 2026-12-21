@@ -311,8 +311,7 @@ Millimetres. World axes: x = left→right, y = up from the floor, z = back(0)→
   edge. The viewer slides the hinge's arm sideways onto its plate in the finished piece, so full-overlay and inset doors
   both look right. The model follows ANDREA's step 9 drawing (20 Dec 2026): cup and ears one pressed shell with
   countersunk holes, a folded arm with its links and adjusting screw, a plate with a raised slide rail and a clamp screw.
-  The scanned ANDREA guide `7c5f26a510b7` uses it (its traced hinge and plate were turned into these kinds); test copy
-  `2bc77ddfe78a` (private).
+  The scanned ANDREA guide `7c5f26a510b7` uses it (its traced hinge and plate were turned into these kinds).
 - Kits that go into other furniture (25 Nov 2026, first seen on a BESTÅ drawer-runner kit): a part with `in_box: false` is
   furniture from another box the manual works on (cabinet, drawer, shelf). The viewer draws it see-through with its outline,
   keeps it off the floor layout and out of "Check the box", the All parts drawer and the tags; at step 1 it simply stands
