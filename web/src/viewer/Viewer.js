@@ -387,12 +387,14 @@ export class Viewer {
     // how far the screw head is lifted, and which fitting it holds (it goes in with that fitting in a sub-step).
     // A screw goes through the fitting's own hole, and a fitting drawn with its holes has nothing resting on the board on
     // the screw's line: then the head sits on the rim around the hole (the lowest stack found a few mm out from the line)
+    // Only a fitting already there when the screw goes in (an earlier step, or its own): a foot fitted in step 10 next to
+    // a joining screw driven in step 9 does not lift that screw out of its hole.
     const onFitting = (h, at) => {
       const out = dirVec(h.dir), P0 = new THREE.Vector3(...at);
       const u = Math.abs(out.x) > 0.5 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0), w = out.clone().cross(u);
       let lift = 0, key = null;
       for (const f of fittings) {
-        if (f.h === h || f.h.panel !== h.panel || f.h.dir !== h.dir || Math.hypot(...f.at.map((v, i) => v - at[i])) > 400) continue;
+        if (f.h === h || f.h.panel !== h.panel || f.h.dir !== h.dir || f.h.step > h.step || Math.hypot(...f.at.map((v, i) => v - at[i])) > 400) continue;
         let top = stackAt(f.g, P0, out);
         for (let r = 4; top == null && r <= 7; r += 3) {
           const rim = [];
@@ -410,7 +412,7 @@ export class Viewer {
         const ax = 'xyz'.indexOf(h.dir[1]), thick = sizeOf[h.panel]?.[ax], len = P[h.part].len_mm;
         if (thick && !(len && len < thick)) {
           const far = P0.clone().addScaledVector(out, -thick), back = out.clone().negate(), opp = (h.dir[0] === '+' ? '-' : '+') + h.dir[1];
-          const f = fittings.find(f => f.h.panel === h.panel && f.h.dir === opp && Math.hypot(...f.at.map((v, i) => v - at[i])) < 400 && heightAt(f.g, far, back) != null);
+          const f = fittings.find(f => f.h.panel === h.panel && f.h.dir === opp && f.h.step <= h.step && Math.hypot(...f.at.map((v, i) => v - at[i])) < 400 && heightAt(f.g, far, back) != null);
           if (f) key = f.h.key;
         }
       }

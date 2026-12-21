@@ -307,6 +307,8 @@ Millimetres. World axes: x = left→right, y = up from the floor, z = back(0)→
   turns it off. Screws on a shaped fitting sit on the fitting, not under it (Viewer.js): on top of the material that
   rests on the board along the screw's line and what lies on it without a gap, never on a part that stands off it (21 Dec
   2026: castor screws sat on top of the wheels; runner screws now sit on the runner's base, under its sliding rail).
+  Only a fitting already there when the screw goes in counts (21 Dec 2026: LINE 2L's joining screws, driven in step 9,
+  stood out of the base once the feet came in step 10).
 - `holes`: extra pre-drilled holes `{panel, face, at, d}` (hardware holes are added automatically)
 - `steps`: `{title, text, need:[[id, qty]], tools?, tip, warn, confidence, page}`. Step 0 (parts check) is implicit.
   `tools` (19 Dec 2026): names from the top-level `tools` (or a packed tool's part id) that the manual shows in that step; left
