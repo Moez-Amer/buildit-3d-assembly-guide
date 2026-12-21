@@ -152,6 +152,11 @@ HTTPS is required for getUserMedia (live camera) on phones.
   standing up (group to group, group to final place) moves the group as one body about its centre, lifted clear of the floor;
   the boards share one start time (per-step `delays` in Viewer.js). The example bookcase is built this way since 27 Nov 2026
   (on its side, then on its front for the back board, stood up in step 8 of 10).
+  Two rules in code (21 Dec 2026), because the AI's groups were the main source of wrong poses (Astra writes 3-35 groups per
+  guide, Opus 0-1): a group that turns the whole piece starts at the step whose text puts the piece in that pose when its
+  first step's text does not (`timeTurns` in guide.js: the CORINTH cabinet stood upside down from step 2 instead of step 10);
+  and a group lies under its final place only when it is clear of everything else on the floor at every step it lies there,
+  other groups included, else beside the build (Viewer.js).
   Check `merged-boards` warns when a part's shape is several thin boards (a drawer drawn as one box).
 - `npm run xcheck -- <id> [from] [to]` (dev server running): manual page next to the app's 3D view for every step,
   into server/data/xcheck/<id>/. Use it after every scan: the automatic check cannot see disagreement with the paper.

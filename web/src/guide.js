@@ -61,6 +61,8 @@
 //             final place); at "until" the group goes to its final place. A board can be in several groups, one after another.
 //             "from" (20 Dec 2026) = the step where the manual turns boards that already stand in their final place into this
 //             position (the finished cabinet turned over for its castors: from 10, until 11); before it they stand as built.
+//             normalizeGuide sets it (21 Dec 2026, timeTurns) for a group that holds the whole piece when its first step's text
+//             does not name the pose and a later step puts the piece into it ("Turn the cabinet upside down").
 //   manual:   { pdf: true } or { images: n }   the manual pages stored with the guide (server/data/pages/<id>/)
 //   steps:    [{ title, text, tip?, warn?, need:[[partId, qty]], tools?: [names from the top-level tools, or a packed
 //              tool's part id], confidence?, page? }]   (step 1 = steps[0]; without "tools" the build screen works them out)
@@ -371,6 +373,7 @@ export function normalizeGuide(raw) {
       until, rot: vec(gr?.rot), ...(Array.isArray(gr?.pos) ? { pos: vec(gr.pos) } : {}), ...(from != null && from > 1 && from < until ? { from } : {})
     };
   }).filter(gr => gr.panels.length);
+  timeTurns(groups, panels, steps, parts);
   const holes = (Array.isArray(raw.holes) ? raw.holes : []).filter(h => panelKeys.has(str(h.panel)))
     .map(h => ({ panel: str(h.panel), face: DIRS.includes(h.face) ? h.face : '+y', at: local(str(h.panel), vec(h.at)), d: Math.max(2, num(h.d, 5)) }));
 
@@ -389,6 +392,58 @@ export function normalizeGuide(raw) {
     parts, panels, hardware, holes, groups, steps,
     ...(raw.manual?.pdf ? { manual: { pdf: true } } : raw.manual?.images > 0 ? { manual: { images: clampInt(raw.manual.images, 1, 200, 1) } } : {})
   };
+}
+
+// ---- when the whole piece is turned: the step texts decide
+
+// The face of the piece that rests on the floor in a group's pose ("+y": the top, so upside down).
+export function downFace(rot) {
+  const d = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(e => -rotate(e, rot)[1]);
+  const i = [0, 1, 2].reduce((m, k) => (Math.abs(d[k]) > Math.abs(d[m]) ? k : m), 0);
+  return (d[i] > 0 ? '+' : '-') + 'xyz'[i];
+}
+// How step texts name each pose, by the face on the floor; a sentence also needs a verb that puts the piece there
+// ("Turn the cabinet upside down", "Lay the frame on its back"), so "keep it lying on its back" starts nothing
+const POSE_WORDS = {
+  '+y': /\bupside[- ]down\b|\bturn\w*\b[^.;]*\bover\b|\bon (its|their) tops?\b/i,
+  '-z': /\b(on|onto) (its|their) (back|rear)( edges?)?\b|\b(back|rear) (face )?down\b/i,
+  '+z': /\b(on|onto) (its|their) fronts?( edges?)?\b|\b(front|face)[- ]down\b|\bfront (edges? )?facing down\b/i,
+  '+x': /\b(on|onto) (its|their) right( side)?\b|\bright side down\b/i,
+  '-x': /\b(on|onto) (its|their) left( side)?\b|\bleft side down\b/i,
+};
+const PUT = /\b(turn|lay|lie|tip|flip|place|put|rest|set|lower)\w*\b/i;
+// "Turn the chair over and stand it on its legs" ends a turned pose, it does not start one
+const UPRIGHT = /\bupright\b|\bstand\w*\b[^.;]*\b(up|on (its|their) (feet|legs|castors|wheels|base))\b/i;
+
+/* A group that turns the whole piece (every board in the box that is in place by then) applies, without "from", from each
+   board's own step: the piece is shown turned from its first board on. Scans often mean "turned at the step that says so"
+   (CORINTH, 20 Dec 2026: the castor group held all 12 boards until step 11, so the cabinet stood upside down from step 2,
+   while the texts say "Stand the sides" in step 2 and "Turn the cabinet upside down" in step 10). When the group's first
+   step does not name its pose and a later step puts the piece into it, the group starts there. */
+function timeTurns(groups, panels, steps, parts) {
+  const says = steps.map(s => `${s.title}. ${s.text}`.split(/(?<=[.;!?])\s+/));
+  const names = (n, face) => says[n - 1]?.some(x => POSE_WORDS[face].test(x));
+  const puts = (n, face) => says[n - 1]?.some(x => POSE_WORDS[face].test(x) && PUT.test(x) && !UPRIGHT.test(x));
+  // the step a board starts in a group: after the groups it is in before (the order the viewer uses)
+  const startIn = (p, gr) => {
+    let s = p.step;
+    for (const g of groups.filter(g => g.panels.includes(p.key) && g.until > p.step).sort((a, b) => a.until - b.until)) {
+      const a = Math.max(s, g.from || 0);
+      if (a >= g.until) continue;
+      if (g === gr) return a;
+      s = g.until;
+    }
+    return null;
+  };
+  for (const gr of groups) {
+    const face = downFace(gr.rot);
+    if (gr.from || !POSE_WORDS[face]) continue;
+    const piece = panels.filter(p => inBox(parts[p.part]) && p.step < gr.until);
+    if (piece.length < 2 || piece.some(p => !gr.panels.includes(p.key))) continue;
+    const first = Math.min(...piece.map(p => startIn(p, gr) ?? Infinity));
+    if (!Number.isFinite(first) || names(first, face)) continue;
+    for (let n = first + 1; n < gr.until; n++) if (names(n, face)) { if (puts(n, face)) gr.from = n; break; }
+  }
 }
 
 // ---- joints: boards placed against each other, rows of hardware, cam locks found from their cam screws
