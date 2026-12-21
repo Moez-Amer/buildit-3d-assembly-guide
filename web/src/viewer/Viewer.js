@@ -166,16 +166,42 @@ export class Viewer {
 
     // groups the manual builds in another position (lying flat, on its back): one turn for the whole group, then
     // set down on the floor under its final place (or at its pos). Each board uses it from its own step until "until".
-    const worldBox = it => new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(), new THREE.Vector3(...it.size))
-      .applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...it.p.pos), it.Q, new THREE.Vector3(1, 1, 1)));
+    const ONE = new THREE.Vector3(1, 1, 1);
+    const boxAt = (it, P, Q) => new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(), new THREE.Vector3(...it.size))
+      .applyMatrix4(new THREE.Matrix4().compose(P, Q, ONE));
+    const worldBox = it => boxAt(it, new THREE.Vector3(...it.p.pos), it.Q);
     const corners = b => [0, 1, 2, 3, 4, 5, 6, 7].map(i => new THREE.Vector3(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z));
-    // a group set down under its final place must not sink into parts that are already standing there
-    // (the seat turned upside down on top of the chair base): then it goes beside the build, groups side by side
-    const offFloorBefore = (key, until) => panels.filter(it => it.p.key !== key && it.p.step < until);
+    // the stretches of steps a board spends in a group's pose: from its own step (or the group's "from") until "until";
+    // a board in several groups goes from one to the next, in the order they end
+    const groups = guide.groups || [];
+    const spansOf = it => {
+      const out = []; let s = it.p.step;
+      for (const gr of groups.filter(gr => gr.panels.includes(it.p.key) && gr.until > it.p.step).sort((a, b) => a.until - b.until)) {
+        const a = Math.max(s, gr.from || 0);
+        if (a >= gr.until) continue;
+        out.push({ gr, a, b: gr.until }); s = gr.until;
+      }
+      return out;
+    };
+    panels.forEach(it => (it.spans = spansOf(it)));
+    // a group set down under its final place must be clear of everything else on the floor while it lies there: boards
+    // standing in their place (the seat turned upside down on top of the chair base), boards not unpacked yet, and other
+    // groups lying at the same time (both cabinet sides prepared lying flat). Seen from above their outlines must not
+    // overlap, so a group never lies inside another or under the piece, where it cannot be reached or seen.
+    // Otherwise it goes beside the build, groups side by side.
+    const placed = new Map();
+    const boxAtStep = (it, n) => {
+      const sp = it.spans.find(x => x.a <= n && n < x.b);
+      if (sp) { const pl = placed.get(sp.gr); return pl ? boxAt(it, pl.place(it).P, pl.place(it).Q) : null; }
+      if (P[it.p.part].in_box === false) return it.p.step <= n ? worldBox(it) : null;
+      return it.p.step <= n ? worldBox(it) : boxAt(it, it.trayP, it.trayQ);
+    };
+    const inWay = (a, b) => Math.min(a.max.x, b.max.x) - Math.max(a.min.x, b.min.x) > 2 && Math.min(a.max.z, b.max.z) - Math.max(a.min.z, b.min.z) > 2;
     let besideX = this.finalBox.max.x + 250;
-    const poses = (guide.groups || []).map(gr => {
+    const placing = groups.map(gr => ({ gr, a: Math.min(...panels.flatMap(it => it.spans.filter(x => x.gr === gr).map(x => x.a))) }))
+      .filter(x => Number.isFinite(x.a)).sort((x, y) => x.a - y.a || x.gr.until - y.gr.until);
+    for (const { gr, a: first } of placing) {
       const mem = panels.filter(it => gr.panels.includes(it.p.key));
-      if (!mem.length) return null;
       const box = new THREE.Box3(); mem.forEach(it => box.union(worldBox(it)));
       const c = box.getCenter(new THREE.Vector3());
       const Rq = new THREE.Quaternion().setFromEuler(new THREE.Euler(...gr.rot.map(d => (d * PI) / 180)));
@@ -183,15 +209,31 @@ export class Viewer {
       const rc = rb.getCenter(new THREE.Vector3());
       let to = gr.pos ? new THREE.Vector3(...gr.pos) : c;
       const at = t => rb.clone().translate(new THREE.Vector3(t.x - rc.x, -rb.min.y, t.z - rc.z));
-      const others = offFloorBefore(null, gr.until).filter(it => !gr.panels.includes(it.p.key)).map(worldBox);
-      if (!gr.pos && others.some(b => b.clone().expandByScalar(-2).intersectsBox(at(to)))) {
-        const w = rb.max.x - rb.min.x; to = new THREE.Vector3(besideX + w / 2, 0, c.z); besideX += w + 250;
+      // everything that is not in this pose at that step: a board of the group may still lie in another pose first
+      // (the left side prepared on its own while the carcass lies on its right side)
+      const blocking = t => {
+        const g = at(t), hit = [];
+        for (let n = first; n < gr.until; n++) for (const it of panels) {
+          if (it.spans.some(x => x.gr === gr && x.a <= n && n < x.b)) continue;
+          const b = boxAtStep(it, n); if (b && inWay(b, g)) hit.push(b);
+        }
+        return hit;
+      };
+      if (!gr.pos && blocking(to).length) {
+        const w = rb.max.x - rb.min.x;
+        for (let i = 0; i < 6; i++) {
+          to = new THREE.Vector3(besideX + w / 2, 0, c.z);
+          const hit = blocking(to);
+          if (!hit.length) break;
+          besideX = Math.max(...hit.map(b => b.max.x)) + 250; // past boards still lying there (the unpacked ones)
+        }
+        besideX += w + 250;
       }
       const shift = new THREE.Vector3(to.x - rc.x, -rb.min.y, to.z - rc.z);
       // the pose as one turn and shift of the finished piece (for turning the group over as one body)
       const T = { R: Rq, c, shift, half: box.getSize(new THREE.Vector3()).length() / 2 };
-      return { gr, place: it => ({ P: new THREE.Vector3(...it.p.pos).sub(c).applyQuaternion(Rq).add(shift), Q: Rq.clone().multiply(it.Q), T, gk: gr.key }) };
-    }).filter(Boolean);
+      placed.set(gr, { place: it => ({ P: new THREE.Vector3(...it.p.pos).sub(c).applyQuaternion(Rq).add(shift), Q: Rq.clone().multiply(it.Q), T, gk: gr.key }) });
+    }
     // where a point of the finished piece is in a pose; the finished place itself is no turn and no shift
     const FINAL = { R: new THREE.Quaternion(), c: new THREE.Vector3(), shift: new THREE.Vector3(), half: 0 };
     const img = (T, X) => X.clone().sub(T.c).applyQuaternion(T.R).add(T.shift);
@@ -210,15 +252,11 @@ export class Viewer {
         if (it.p.step <= 1) return [{ s: 1, ...final }];
         return [{ s: it.p.step, P: final.P.clone().add(new THREE.Vector3(0, 60, 420)), Q: it.Q }, { s: it.p.step, ...final }];
       }
-      const mine = poses.filter(x => x.gr.panels.includes(it.p.key) && x.gr.until > it.p.step).sort((a, b) => a.gr.until - b.gr.until);
       const kfs = [{ s: 0, P: it.trayP, Q: it.trayQ }];
       let s = it.p.step;
-      for (const x of mine) {
-        if (x.gr.until <= s && kfs.length > 1) continue;
-        const start = Math.max(s, x.gr.from || 0);
-        if (start >= x.gr.until) continue;
-        if (start > s) kfs.push({ s, ...final }); // stands as built until the manual turns it
-        kfs.push({ s: start, ...x.place(it) }); s = x.gr.until;
+      for (const x of it.spans) {
+        if (x.a > s) kfs.push({ s, ...final }); // stands as built until the manual turns it
+        kfs.push({ s: x.a, ...placed.get(x.gr).place(it) }); s = x.b;
       }
       kfs.push({ s, ...final });
       for (let i = 2; i < kfs.length; i++) if (kfs[i - 1].gk || kfs[i].gk) kfs[i].rigid = rigidMove(kfs[i - 1], kfs[i]);
@@ -263,7 +301,6 @@ export class Viewer {
     // a cup hinge's arm lies on its mounting plate: the arm (with its housing) moves sideways to the plate, so a door that
     // covers the side panel's edge gets an arm straight out of the cup, and a door set inside the cabinet a cranked one.
     // Found in the finished piece: the plate in front of the hinge's arm, level with it.
-    const ONE = new THREE.Vector3(1, 1, 1);
     const finalOf = Object.fromEntries(panels.map(it => [it.p.key, new THREE.Matrix4().compose(new THREE.Vector3(...it.p.pos), it.Q, ONE)]));
     const pieceM = h => new THREE.Matrix4().compose(new THREE.Vector3(...atOf(h)), quatOf(h), ONE).premultiply(finalOf[h.panel]);
     const plates = guide.hardware.filter(h => P[h.part].kind === 'hinge_plate' && finalOf[h.panel]);
