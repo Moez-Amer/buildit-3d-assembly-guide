@@ -67,7 +67,7 @@ export function dress(root, part, look, M, seed = 0, picture = false) {
       // a little less and give off a little of their own
       const L = luminance(look.color), pale = Math.min(1, Math.max(0, (L - 0.35) / 0.35));
       m.emissive.copy(m.color).multiplyScalar(picture ? 0 : 0.36 * pale); m.color.multiplyScalar(1 - (picture ? 0.3 : 0.44) * pale);
-      m.userData.base = m.color.clone(); m.userData.own = m.emissive.clone(); m.userData.pull = 2.2 + 4 * L; own.set(side, m);
+      m.userData.base = m.color.clone(); m.userData.own = m.emissive.clone(); m.userData.pull = 5.5 + 0.7 * L; m.userData.lamp = 0.3 + 0.3 * (1 - Math.min(1, L / 0.35)); own.set(side, m);
     }
     return own.get(side);
   };
@@ -89,9 +89,10 @@ export function dress(root, part, look, M, seed = 0, picture = false) {
 
 const _glow = new THREE.Color();
 /** Glow of a new part: k = 0..1. On white the usual yellow light has nothing to add to and on black it turns brown, so a
- *  finished board takes on the marker colour itself, more of it the lighter the board. */
+ *  finished board takes on the marker colour itself, and a dark one also gives off more of it: half-mixed yellow on black
+ *  or walnut looks like oak, not like "new". */
 export function markNew(m, accent, k) {
-  const w = Math.min(0.85, k * m.userData.pull);
+  const w = Math.min(0.85, k && 0.3 + k * m.userData.pull * 0.7);
   m.color.copy(m.userData.base).lerp(accent, w);
-  m.emissive.copy(m.userData.own).lerp(_glow.copy(accent).multiplyScalar(0.3), w);
+  m.emissive.copy(m.userData.own).lerp(_glow.copy(accent).multiplyScalar(m.userData.lamp), w);
 }
