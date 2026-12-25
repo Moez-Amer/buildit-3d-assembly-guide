@@ -13,6 +13,11 @@
 // Problems it reports:
 //   clash  two boards pass through each other while one lies on the floor or in a working position
 //          (boards that are both in their final place are the check's job; boards turned together as one group too)
+//   path   in the build screen's sub-steps, a board that comes in passes through one that is already there. Measured on the
+//          way the viewer really draws it (applyState), with the boards of the earlier sub-steps in place. A little of it
+//          is meant (a tenon, a groove): only more than 6 mm deep, and more than where the board ends up, counts. Flat
+//          boards only: a shaped part (a chair leg, a frame) does not fill its box
+//   end    the last sub-step of a step does not leave every piece where the whole step does
 // Snapshots also list the hinge leaves that turn on their own (leaf:<piece>), so --compare shows where that rule applies.
 import 'dotenv/config';
 import { chromium } from 'playwright-core';
@@ -81,16 +86,57 @@ for (const [id, raw] of guides) {
         (clash[k] ||= []).push(s);
       }
     }
+    // the same in sub-steps, boards going on one at a time, on the way as well as where they end
+    const w = new Viewer(document.createElement('canvas'), document.createElement('div'), { colors: { wood: '#D6B98E', accent: '#FFB300', edge: '#2A2520' }, split: true });
+    w.paused = true; w.load(g);
+    const path = [], V3 = w.root.position.constructor, M4 = w.root.matrix.constructor, one = new V3(1, 1, 1);
+    const obb = o => { const m = new M4().compose(o.group.position, o.group.quaternion, one), e = m.elements;
+      return { c: [e[12], e[13], e[14]], u: [[e[0], e[1], e[2]], [e[4], e[5], e[6]], [e[8], e[9], e[10]]], h: o.size.map(x => x / 2) }; };
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    // how deep two turned boxes are in each other (separating axes), 0 = clear
+    const depth = (A, B) => {
+      const t = B.c.map((x, i) => x - A.c[i]), axes = [...A.u, ...B.u];
+      for (const a of A.u) for (const b of B.u) { const c = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], l = Math.hypot(...c); if (l > 1e-3) axes.push(c.map(x => x / l)); }
+      let best = Infinity;
+      for (const x of axes) { const d = A.h.reduce((s, h, i) => s + h * Math.abs(dot(A.u[i], x)), 0) + B.h.reduce((s, h, i) => s + h * Math.abs(dot(B.u[i], x)), 0) - Math.abs(dot(t, x)); if (d <= 0) return 0; best = Math.min(best, d); }
+      return best;
+    };
+    const pose = x => x.objs.filter(o => o.group.visible).map(o => [o.key, ...o.group.position.toArray().map(Math.round), ...o.group.quaternion.toArray().map(n => Math.round(Math.abs(n) * 1000)), Math.round(o.inner.rotation.x * 100)].join()).join('\n');
+    // how each step ends when it is shown as a whole
+    const whole = []; w.split = false; w.planSteps();
+    for (let s = 1; s <= w.N; s++) { w.applyState(s, Infinity, 0); whole[s] = pose(w); }
+    w.split = true; w.planSteps();
+    for (let s = 1; s <= w.N; s++) {
+      const subs = w.plan[s].subs;
+      w.applyState(s, Infinity, subs.length - 1);
+      if (pose(w) !== whole[s]) path.push(`end    step ${s} ends differently in sub-steps`);
+      subs.forEach((u, j) => {
+        const plain = o => !o.context && !g.parts[o.part].shape; // a shaped part does not fill its box
+        const mine = u.moving.filter(plain);
+        if (!mine.length) return;
+        const still = w.objs.filter(o => o.size && plain(o) && !u.moving.includes(o));
+        w.applyState(s, Infinity, j);
+        const there = still.filter(o => o.group.visible && o.kfs.some((k, i) => i > 0 && (k.s < s || (k.s === s && (o.sub[s] ?? 0) < j)))).map(o => ({ o, b: obb(o) }));
+        const end = new Map(mine.map(o => { const b = obb(o); return [o, there.map(x => depth(b, x.b))]; }));
+        const worst = new Map();
+        for (let t = 0; t <= 60; t++) {
+          w.applyState(s, (t / 60) * (u.span + 1.3), j);
+          for (const o of mine) { const b = obb(o); there.forEach((x, i) => { const d = depth(b, x.b); if (d > 6 && d > end.get(o)[i] + 3) { const k = `${o.key} through ${x.o.key}`; worst.set(k, Math.max(worst.get(k) || 0, d)); } }); }
+        }
+        worst.forEach((d, k) => path.push(`path   step ${s}.${j + 1}: ${k} (${Math.round(d)} mm) on its way in: ${u.title}`));
+      });
+    }
     // where every piece is: boards in each keyframe, hardware on its board
     const snap = v.objs.map(o => `${o.key} ${o.kfs.map(k => `${k.s}:${r3(k.P)}${k.slide ? `<${r3(k.slide)}` : ''}${k.via ? `~${r3(k.via)}` : ''}${k.lift ? `^${Math.round(k.lift)}` : ''}`).join(' ')}${o.on ? ` on ${o.on}` : ''}`)
       // hinge leaves that turn on their own (Viewer.planLeaves): with which board, from which step, open flat before
       .concat((v.leaves || []).map(L => `leaf:${L.h.key} with ${L.other} from ${L.A}${L.flat ? ' open before' : ''}`)).sort();
     v.dispose?.(); c.remove(); l.remove();
-    return { clash: Object.entries(clash).map(([k, s]) => `clash  ${k} pass through each other in step${s.length > 1 ? 's' : ''} ${s[0]}${s.length > 1 ? `-${s.at(-1)}` : ''}`), snap };
+    w.R.dispose();
+    return { path, clash: Object.entries(clash).map(([k, s]) => `clash  ${k} pass through each other in step${s.length > 1 ? 's' : ''} ${s[0]}${s.length > 1 ? `-${s.at(-1)}` : ''}`), snap };
   }, g).catch(e => ({ error: e.message.split('\n')[0] }));
   await page.close();
   if (r.error) { console.log(`${id}: viewer error: ${r.error}`); problems++; continue; }
-  const lines = [...r.clash];
+  const lines = [...r.clash, ...r.path];
   if (compare) {
     const file = path.join(snapDir(compare), `${id}.txt`);
     if (!existsSync(file)) lines.push('new    (not in the snapshot)');
@@ -102,7 +148,7 @@ for (const [id, raw] of guides) {
     }
   }
   if (save) await writeFile(path.join(snapDir(save), `${id}.txt`), r.snap.join('\n') + '\n');
-  problems += r.clash.length;
+  problems += r.clash.length + r.path.length;
   console.log(`${id} ${(raw.product || '').slice(0, 40)}${lines.length ? '' : ': ok'}`);
   lines.forEach(l => console.log(`  ${l}`));
 }

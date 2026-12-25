@@ -11,15 +11,13 @@ import { FAMILY_KINDS } from '../fittings.js';
 import { splitStep, FASTENER } from '../substeps.js';
 import { defaultFinish, lookFor } from '../finishes.js';
 import { dress, markNew } from './finish3d.js';
+import { tripTo, poseOnWay, clearWay, wallBox } from './trips.js';
+import { orderBoards, grooved } from '../order.js';
+import { toolType } from '../tools.js';
 
 const PI = Math.PI;
 const DUR = 1.3;
-const SLIDE = 0.55; // share of a slide-in move spent getting to the spot outside; the rest is the straight way in
-// the trip from a to the spot outside b: a line, or with via (clearTrip) a curve that ends coming in from further out
-const tripTo = (v, a, b, via, q) => via
-  ? v.copy(a).multiplyScalar((1 - q) ** 2).addScaledVector(via, 2 * q * (1 - q)).addScaledVector(b, q * q)
-  : v.lerpVectors(a, b, q);
-const _turn = new THREE.Quaternion(), _inv = new THREE.Quaternion(), _part = new THREE.Quaternion(), _mid = new THREE.Vector3(), _leafA = new THREE.Matrix4(); // reused every frame
+const _mid = new THREE.Vector3(), _leafA = new THREE.Matrix4(); // reused every frame
 const ease = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 // dark parts need a stronger glow, or the yellow mixes with the black into brown and the part looks brown
 const glowGain = m => { const c = m.color || new THREE.Color(1, 1, 1), l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; return 1 + 2.6 * Math.max(0, 0.6 - l); };
@@ -241,6 +239,8 @@ export class Viewer {
           if (it.spans.some(x => x.gr === gr && x.a <= n && n < x.b)) continue;
           const b = boxAtStep(it, n); if (b && inWay(b, g)) hit.push(b);
         }
+        // in sub-steps the boards of one step go on one at a time: the later ones still lie on the floor meanwhile
+        if (this.split) for (const it of panels) if (it.p.step >= first && it.p.step < gr.until && P[it.p.part].in_box !== false) { const b = boxAt(it, it.trayP, it.trayQ); if (inWay(b, g)) hit.push(b); }
         return hit;
       };
       if (!gr.pos && blocking(to).length) {
@@ -307,8 +307,16 @@ export class Viewer {
       ghost.position.set(...it.p.pos); ghost.quaternion.copy(it.Q); ghost.visible = false;
       this.root.add(ghost); o.ghost = ghost;
     }
-    this.planSlides(panels);
-    this.planPegs(panels, panels.map(it => ({ key: it.p.key, box: worldBox(it) })));
+    const boxes = panels.map(it => ({ key: it.p.key, box: worldBox(it) }));
+    this.order = {};
+    this.planSlides(panels); this.planPegs(panels, boxes);
+    // in sub-steps the boards of one step go on one at a time: a board already on is in the way of the next one, so the
+    // ways in are planned again once the order is known
+    if (this.split && this.planOrder(panels)) {
+      for (const it of panels) { const o = this.byKey[it.p.key]; delete o.onto; delete o.ontoDepth; o.kfs.forEach(k => { delete k.slide; delete k.via; delete k.lift; }); }
+      this.planSlides(panels); this.planPegs(panels, boxes);
+    }
+    if (this.split) this.planWays(panels);
     const sizeOf = Object.fromEntries(panels.map(it => [it.p.key, it.size]));
     const shapedOf = Object.fromEntries(panels.map(it => [it.p.key, !!P[it.p.part].shape]));
     // a washer at the same spot as a screw or bolt: the screw head sits on top of it
@@ -506,6 +514,50 @@ export class Viewer {
     });
   }
 
+  /** Where board o comes in the order of step s when its boards go on one at a time (planOrder); 0 for all without it. */
+  orderOf(o, s) { return this.order[s]?.get(o.key) ?? 0; }
+
+  /** The order in which the boards of each step go on, one at a time (../order.js): turned groups first, then the boards
+   *  as they fit, then fittings drawn as boards. Fills this.order = {step: Map(board key -> number)} and this.pieces
+   *  (the same, to the number of the piece it belongs to). Returns whether any step has several. */
+  planOrder(panels) {
+    const P = this.guide.parts, M = new THREE.Matrix4(), boards = panels.map(it => this.byKey[it.p.key]);
+    this.order = {}; this.pieces = {};
+    const box = (o, k) => { const b = new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(), new THREE.Vector3(...o.size)).applyMatrix4(M.compose(k.P, k.Q, ONE)); return { key: o.key, min: b.min.toArray(), max: b.max.toArray() }; };
+    for (let s = 1; s <= this.N; s++) {
+      const step = this.guide.steps[s - 1], kf = o => o.kfs.find((k, i) => i > 0 && k.s === s);
+      const moving = boards.filter(kf);
+      if (moving.length < 2) continue;
+      const order = new Map(), piece = new Map(); let n = 0;
+      const rigid = moving.filter(o => kf(o).rigid), gs = [...new Set(rigid.map(o => kf(o).rigid.key))];
+      gs.forEach(g => { rigid.filter(o => kf(o).rigid.key === g).forEach(o => order.set(o.key, n)); n++; });
+      const out = moving.filter(o => !order.has(o.key) && P[o.part].in_box === false); out.forEach(o => order.set(o.key, n)); n++;
+      const rest = moving.filter(o => !order.has(o.key)), fits = rest.filter(o => P[o.part].fitting), plain = rest.filter(o => !P[o.part].fitting);
+      // the manual's order: as its text names them, then as the parts list has them, then as the guide has them
+      const named = o => { const m = String(step.text || '').match(new RegExp(`(?<![\\w-])${o.part.replace(/[^\w]/g, '\\$&')}(?![\\w-])`)); return m ? m.index : 1e6; };
+      const listed = o => { const i = step.need.findIndex(([id]) => id === o.part); return i < 0 ? 999 : i; };
+      const said = plain.map((o, i) => ({ o, i, a: named(o), b: listed(o) })).sort((x, y) => x.a - y.a || x.b - y.b || x.i - y.i).map(x => x.o);
+      const still = boards.filter(o => !rest.includes(o)).map(o => {
+        const i = o.kfs.reduce((a, k, j) => (k.s < s || order.has(o.key) && k.s === s ? j : a), -1);
+        return i >= (P[o.part].in_box === false ? 0 : 1) ? box(o, o.kfs[i]) : null;
+      }).filter(Boolean);
+      // the way each board leaves the pegs that join it to another one, in the pose it has now
+      const pegs = o => this.guide.hardware.flatMap(h => {
+        const to = h.step <= s && this.pegOf(h);
+        if (!to || (h.panel !== o.key && to !== o.key)) return [];
+        const other = h.panel === o.key ? to : h.panel, a = kf(o), b = this.byKey[other].kfs.filter(k => k.s <= s).pop();
+        if (!b || (b.gk || '') !== (a.gk || '')) return [];
+        const host = this.byKey[h.panel], k = host.kfs.filter(k => k.s <= s).pop();
+        const v = dirVec(h.dir).applyQuaternion(k.Q).multiplyScalar(h.panel === o.key ? -1 : 1).toArray(), i = v.map(Math.abs).indexOf(Math.max(...v.map(Math.abs)));
+        return [{ to: other, out: [i, Math.sign(v[i])] }];
+      });
+      orderBoards(said.map(o => ({ ...box(o, kf(o)), pegs: pegs(o) })), still).forEach((ks, p) => ks.forEach(k => { order.set(k, n++); piece.set(k, p); }));
+      fits.forEach(o => order.set(o.key, n++));
+      this.order[s] = order; this.pieces[s] = piece;
+    }
+    return Object.keys(this.order).length > 0;
+  }
+
   /** The way in. A board, or a group moving as one (a drawer), whose straight path to where it goes in a step (its
    *  final place, a working position, or back to its place from one) would pass through boards that stand still in
    *  that step slides in through a free side instead: it travels to a spot just outside, then goes straight in. The
@@ -539,10 +591,17 @@ export class Viewer {
       const mine = u.members.map(m => shrink(boxIn(m.o, m.k), 1));
       // boards that stand still in this step, where they are (placed, in a working position or beside the build; not
       // still on the floor); one the unit overlaps where it ends is a drawing overlap, not a wall
-      const still = boards.filter(o => !keys.has(o.key)).map(o => ({ o, i: at(o, u.s) }))
-        .filter(({ o, i }) => i >= (loose.has(o.key) ? 0 : 1) && o.kfs[i].s < u.s);
+      const mineAt = this.orderOf(u.members[0].o, u.s);
+      const still = boards.filter(o => !keys.has(o.key)).map(o => {
+        const i = at(o, u.s), j = i >= 0 && o.kfs[i].s === u.s && this.order[u.s];
+        // boards of the same step, one at a time: those before it are in place, those after it where they were
+        return { o, i, on: j ? this.orderOf(o, u.s) < mineAt : i >= 0 && o.kfs[i].s < u.s, was: j ? i - 1 : -1 };
+      }).map(x => (x.on || x.was < 1 ? x : { ...x, i: x.was, on: true })).filter(({ o, i, on }) => on && i >= (loose.has(o.key) ? 0 : 1));
       const walls = still.map(({ o, i }) => shrink(boxIn(o, o.kfs[i]), 2)).filter(w => !mine.some(b => b.intersectsBox(w)));
-      if (!walls.length) continue;
+      // a back panel or a drawer bottom in grooves slides in along its own plane, whether or not another way is open
+      const plain = o => { const b = boxIn(o, o.kfs[at(o, u.s)]); return { min: b.min.toArray(), max: b.max.toArray() }; };
+      const groove = this.split && !u.rigid ? grooved(plain(u.members[0].o), still.map(({ o, i }) => { const b = boxIn(o, o.kfs[i]); return { min: b.min.toArray(), max: b.max.toArray() }; })) : -1;
+      if (!walls.length && groove < 0) continue;
       // the straight way as it is drawn (the turn on the way is left out): through anything?
       const m0 = u.members[0];
       const from = u.rigid ? u.rigid.XA : m0.prev.P, to = u.rigid ? u.rigid.XB : m0.k.P;
@@ -552,11 +611,11 @@ export class Viewer {
       const off = t => new THREE.Vector3().lerpVectors(from, to, t).sub(to).add(new THREE.Vector3(0, Math.sin(t * PI) * lift, 0));
       let blocked = false;
       for (let i = 1; i < n && !blocked; i++) blocked = hits(mine, walls, off(i / n));
-      if (!blocked) continue;
+      if (!blocked && groove < 0) continue;
       // the piece's front, top, back and sides, as they lie in the pose the unit goes into; never up from below or
       // from under the floor (a piece lying on its back gets no back panel pushed up into it)
       const turn = m0.k.Q.clone().multiply(finalQ[m0.o.key].clone().invert());
-      const SIDES = ['+z', '+y', '-z', '+x', '-x'].map(d => dirVec(d).applyQuaternion(turn)).filter(d => d.y > -0.5);
+      const SIDES = ['+z', '+y', '-z', '+x', '-x'].map(d => dirVec(d).applyQuaternion(turn)).filter(d => d.y > -0.5 && (groove < 0 || Math.abs(d.getComponent(groove)) < 0.5));
       const all = mine.reduce((a, b) => a.union(b), new THREE.Box3()), size = all.getSize(new THREE.Vector3());
       // how far out: past the boards it lies between (a rod low in a cabinet comes out past the cabinet's front edge,
       // not only its own thickness), else, when that way is closed, its own size; plus a hand's width
@@ -634,6 +693,34 @@ export class Viewer {
       if (!clear(via, lift0 + up)) continue;
       for (const m of members) { if (via) m.k.via = via; if (up) m.k.lift = lift0 + up; }
       return;
+    }
+  }
+
+  /** In sub-steps: every way in is measured as it is drawn, turn included, against the boards already there, and mended
+   *  where it cuts through one (trips.js). Shaped parts are left out: they do not fill their box. */
+  planWays(panels) {
+    const P = this.guide.parts, boards = panels.filter(it => P[it.p.part].in_box !== false && !P[it.p.part].shape).map(it => this.byKey[it.p.key]);
+    const finalQ = Object.fromEntries(panels.map(it => [it.p.key, it.Q]));
+    for (let s = 1; s <= this.N; s++) {
+      const units = new Map();
+      for (const o of boards) o.kfs.forEach((k, i) => {
+        if (i < 1 || k.s !== s) return;
+        const id = k.rigid ? `group ${k.rigid.key}` : o.key;
+        if (!units.has(id)) units.set(id, []);
+        units.get(id).push({ o, k, prev: o.kfs[i - 1], size: o.size, arc: o.arc });
+      });
+      for (const members of units.values()) {
+        const mine = new Set(members.map(m => m.o)), at = this.orderOf(members[0].o, s);
+        const walls = boards.filter(o => !mine.has(o)).map(o => {
+          const i = o.kfs.findLastIndex(k => k.s < s || (k.s === s && this.orderOf(o, s) < at));
+          return i > 0 ? wallBox(o.kfs[i], o.size) : null;
+        }).filter(Boolean);
+        if (!walls.length) continue;
+        // from above first (nothing is in the way there), then the piece's own front, top, back and sides
+        const turn = members[0].k.Q.clone().multiply(finalQ[members[0].o.key].clone().invert());
+        const sides = [new THREE.Vector3(0, 1, 0), ...['+z', '+y', '-z', '+x', '-x', '-y'].map(d => dirVec(d).applyQuaternion(turn)).filter(d => Math.abs(d.y) < 0.5), new THREE.Vector3(0, -1, 0)];
+        clearWay(members, walls, sides);
+      }
     }
   }
 
@@ -769,6 +856,7 @@ export class Viewer {
     // the turn from the finished piece into the pose a board arrives in (a working position turns the whole piece)
     const inPose = (key, v) => v.clone().applyQuaternion(arrival(key).Q.clone().multiply(byIt[key].Q.clone().invert()));
     const vol = key => byIt[key].size.reduce((a, b) => a * b, 1);
+    const goesBefore = (a, b, s) => arrival(a).s === s && this.orderOf(this.byKey[a], s) < this.orderOf(this.byKey[b], s);
     const moves = new Map();
     for (const h of this.guide.hardware) {
       const m = pegHole(h, P, this.guide.panels);
@@ -779,6 +867,8 @@ export class Viewer {
       // R moving comes from the side the peg points to; H moving brings its peg from behind
       let mover = a.s > b.s ? H : R;
       if (a.s === b.s) { const up = inPose(R, d).y; mover = Math.abs(up) > 0.5 ? (up > 0 ? R : H) : vol(H) < vol(R) ? H : R; }
+      // one at a time: the one that comes later
+      if (a.s === b.s && this.order[s]) mover = goesBefore(H, R, s) ? R : H;
       if (!moves.has(mover)) moves.set(mover, []);
       moves.get(mover).push({ out: mover === R ? d : d.clone().negate(), reach: pegReach(P[h.part]), onto: mover === R ? H : R, same: a.s === b.s });
     }
@@ -793,7 +883,7 @@ export class Viewer {
       const onto = new Set(outs.filter(x => x.same).map(x => x.onto));
       // the straight part, in the finished piece: clear of the boards already there and of those it goes onto
       const mine = shrink(box[key], 1);
-      const walls = panels.filter(x => x !== it && arrival(x.p.key) && (arrival(x.p.key).s < k.s || onto.has(x.p.key)) && poseAt(x.p.key, k.s)?.gk === k.gk)
+      const walls = panels.filter(x => x !== it && arrival(x.p.key) && (arrival(x.p.key).s < k.s || onto.has(x.p.key) || goesBefore(x.p.key, key, k.s)) && poseAt(x.p.key, k.s)?.gk === k.gk)
         .map(x => shrink(box[x.p.key], 2)).filter(w => !mine.intersectsBox(w));
       let free = true;
       for (let x = 2; x <= reach && free; x += 2) { const b = mine.clone().translate(dir.clone().multiplyScalar(x)); free = !walls.some(w => w.intersectsBox(b)); }
@@ -804,7 +894,7 @@ export class Viewer {
       if (k.slide && k.slide.clone().sub(k.P).normalize().dot(out) > 0.9) continue;
       k.slide = k.P.clone().addScaledVector(out, reach);
       // the trip to that spot: clear of the boards already there, in the pose they have then
-      const there = panels.filter(x => x !== it && arrival(x.p.key) && (arrival(x.p.key).s < k.s || onto.has(x.p.key)));
+      const there = panels.filter(x => x !== it && arrival(x.p.key) && (arrival(x.p.key).s < k.s || onto.has(x.p.key) || goesBefore(x.p.key, key, k.s)));
       this.clearTrip([{ o, k, prev: o.kfs[0] }], null, there.map(x => { const f = onto.has(x.p.key) ? arrival(x.p.key) : poseAt(x.p.key, k.s);
         return shrink(new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(), new THREE.Vector3(...x.size)).applyMatrix4(new THREE.Matrix4().compose(f.P, f.Q, ONE)), 2); }));
     }
@@ -906,20 +996,103 @@ export class Viewer {
     const axis = v => { const a = [Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)], i = a.indexOf(Math.max(...a)); return (v.getComponent(i) >= 0 ? '+' : '-') + 'xyz'[i]; };
     // the side of the piece that faces the floor in a pose ("-y" = standing as finished, "-z" = lying on its back)
     const down = T => axis(new THREE.Vector3(0, -1, 0).applyQuaternion(T.R.clone().invert()));
-    const boards = moving.map(o => {
-      const i = o.kfs.findIndex((k, n) => n > 0 && k.s === s), k = o.kfs[i], prev = o.kfs[i - 1], b = { key: o.key, part: o.part };
-      if (k.rigid && prev.T) Object.assign(b, { rigid: k.rigid.key, angle: (prev.Q.angleTo(k.Q) * 180) / PI, down: down(k.T), from: down(prev.T) });
+    const P = this.guide.parts, guide = this.guide, step = guide.steps[s - 1], all = this.objs.filter(o => o.kind === PANEL);
+    const endOf = o => { let k = null; for (const f of o.kfs) if (f.s <= s) k = f; return k; };
+    const placed = k => k && k.s > 0;
+    // the boards as they are at the end of the step: which part, in which pose ("" in its final place, a group's key in a
+    // working position, null still loose) and where its middle is
+    const where = {}, names = {};
+    // the stretch of floor a board takes up while it is still loose: [x0, x1, z0, z1]
+    const floorOf = o => { const k = o.kfs[0]; if (o.kfs.length < 2) return null; const b = new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(), new THREE.Vector3(...o.size)).applyMatrix4(new THREE.Matrix4().compose(k.P, k.Q, ONE)); return [b.min.x, b.max.x, b.min.z, b.max.z]; };
+    for (const o of all) { const k = endOf(o); where[o.key] = { part: o.part, pose: placed(k) ? k.gk || '' : null, c: k ? k.P.toArray() : null, floor: floorOf(o) }; }
+    const pose = o => new THREE.Matrix4().compose(endOf(o).P, endOf(o).Q, ONE);
+    const sorted = moving.slice().sort((a, b) => this.orderOf(a, s) - this.orderOf(b, s));
+    const joins = [];
+    for (const h of guide.hardware) { const m = h.step <= s && this.pegOf(h); if (m) joins.push([h.panel, m]); }
+    const joinedBy = key => joins.filter(j => j.includes(key)).map(j => (j[0] === key ? j[1] : j[0]));
+    const boards = sorted.map(o => {
+      const i = o.kfs.findIndex((k, n) => n > 0 && k.s === s), k = o.kfs[i], prev = o.kfs[i - 1], b = { key: o.key, part: o.part, c: k.P.toArray(), piece: this.pieces?.[s]?.get(o.key) ?? 0 };
+      if (k.rigid && prev.T) {
+        Object.assign(b, { rigid: k.rigid.key, angle: (prev.Q.angleTo(k.Q) * 180) / PI, down: down(k.T), from: down(prev.T) });
+        const mine = new Set(moving.filter(x => x.kfs.some(f => f.s === s && f.rigid?.key === k.rigid.key)));
+        b.whole = mine.size > 1 && all.every(x => mine.has(x) || x.context || !x.kfs.some((f, n) => n > 0 && f.s < s));
+        names[k.rigid.key] ||= [...mine].map(x => P[x.part].name || '');
+      } else {
+        // boards joined by pegs, already in when this one comes
+        const mine = this.orderOf(o, s);
+        b.onto = [...new Set(joinedBy(o.key))].filter(x => { const y = this.byKey[x], f = y?.kfs[1]; return f && (f.s < s || (f.s === s && this.orderOf(y, s) < mine)) && where[x]?.pose === where[o.key].pose; });
+      }
       if (k.slide) b.slide = axis(k.slide.clone().sub(k.rigid ? k.rigid.XB : k.P));
       return b;
     });
-    const hardware = added.map(o => ({ key: o.key, part: o.part, parent: o.parent, parentPart: this.byKey[o.parent]?.part, dir: o.dir, on: o.on }));
-    const units = splitStep(this.guide, this.guide.steps[s - 1], { boards, hardware, turning: turning.map(o => ({ key: o.key, part: o.part })) });
+    // boards that touch no other one in their working position are only laid out; and what each new board rests against
+    const boxOfEnd = o => { const k = endOf(o); return new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(), new THREE.Vector3(...o.size)).applyMatrix4(new THREE.Matrix4().compose(k.P, k.Q, ONE)); };
+    const up = all.filter(o => where[o.key].pose !== null).map(o => ({ o, b: boxOfEnd(o).expandByScalar(1.5) }));
+    for (const b of boards) {
+      if (b.rigid) continue;
+      const me = up.find(x => x.o.key === b.key);
+      b.against = me ? up.filter(x => x !== me && x.b.intersectsBox(me.b)).map(x => x.o.key).sort() : [];
+      b.lone = !b.against.length && !!where[b.key].pose;
+    }
+    for (const o of all) { const g = where[o.key].pose; if (g) (names[g] ||= []).push(P[o.part].name || ''); }
+    const list = o => {
+      const host = this.byKey[o.parent], at = o.kfs[0].P;
+      const face = host ? axis(o.outDir.clone().applyQuaternion(endOf(host).Q)) : null;
+      return { key: o.key, part: o.part, parent: o.parent, parentPart: host?.part, dir: o.dir, on: o.on, at: at.toArray(), pos: host ? at.clone().applyMatrix4(pose(host)).toArray() : null, face };
+    };
+    const hardware = added.map(list), fixes = hardware.filter(h => FASTENER.has(P[h.part].kind));
+    // which other boards a screw goes into: those its shaft reaches, in the finished piece
+    for (const h of fixes) h.joins = this.reached(h);
+    // a fitting without its own drawn holes (a knob, a stand-in bracket) and a fitting drawn as a board take the screws
+    // that hold them: the ones behind the knob, on the bracket, or inside the fitting's outline
+    const dist = (a, b, ax) => Math.hypot(...a.map((v, i) => (i === ax ? 0 : v - b[i])));
+    const flip = d => (d[0] === '+' ? '-' : '+') + d[1];
+    for (const h of [...fixes, ...hardware.filter(x => P[x.part].kind === 'washer')]) {
+      if (h.on) continue;
+      const ax = 'xyz'.indexOf(h.dir?.[1]);
+      const f = hardware.find(x => x !== h && x.parent === h.parent && ((P[x.part].kind === 'knob' && x.dir === flip(h.dir) && dist(x.at, h.at, ax) < 3)
+        || (P[x.part].kind === 'bracket' && !P[x.part].shape && x.dir === h.dir && dist(x.at, h.at, ax) < 45)));
+      if (f) { h.on = f.key; continue; }
+      const p = new THREE.Vector3(...h.pos);
+      const b = moving.find(o => P[o.part].fitting && o.key !== h.parent && new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(), new THREE.Vector3(...o.size)).expandByScalar(8)
+        .containsPoint(p.clone().applyMatrix4(pose(o).invert())));
+      if (b) h.on = b.key;
+    }
+    // fittings on the parts list that the guide has not placed anywhere: they get a sub-step that says so
+    const missing = (step.need || []).filter(([id, n]) => n > 0 && P[id] && P[id].in_box !== false && (P[id].kind !== PANEL || P[id].fitting) && toolType(P[id].name) === 'other'
+      && !guide.hardware.some(h => h.part === id) && !guide.panels.some(p => p.part === id));
+    const units = splitStep(guide, step, { boards, hardware, turning: turning.map(list), where, names, missing });
     const objs = keys => keys.map(k => this.byKey[k]);
-    return units.map(u => ({ moving: objs(u.boards), added: objs(u.hardware), turning: objs(u.turning), title: u.title, short: u.short, need: u.need }));
+    // nothing to show: look at the loose boards the step takes, if there are any
+    const taken = new Set((step.need || []).map(([id]) => id)), look = all.filter(o => taken.has(o.part) && where[o.key].pose === null);
+    return units.map(u => ({ moving: objs(u.boards), added: objs(u.hardware), turning: objs(u.turning), title: u.title, short: u.short, need: u.need, unseen: u.unseen, look }));
+  }
+
+  /** The board a dowel or cam screw joins its own board to (guide.js pegHole), or null. */
+  pegOf(h) {
+    this.pegs ||= new WeakMap();
+    if (!this.pegs.has(h)) this.pegs.set(h, pegHole(h, this.guide.parts, this.guide.panels)?.panel || null);
+    return this.pegs.get(h);
+  }
+
+  /** The boards a fastener's shaft goes into besides its own, in the finished piece. */
+  reached({ key }) {
+    const h = this.guide.hardware.find(x => x.key === key), host = this.byKey[h.panel], out = [];
+    const last = o => o.kfs[o.kfs.length - 1], len = this.guide.parts[h.part].len_mm || 40;
+    const a = this.byKey[key].kfs[0].P, d = dirVec(h.dir);
+    for (const o of this.objs) {
+      if (o.kind !== PANEL || o === host || o.context) continue;
+      const inv = new THREE.Matrix4().compose(last(o).P, last(o).Q, ONE).invert().multiply(new THREE.Matrix4().compose(last(host).P, last(host).Q, ONE));
+      const box = new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(), new THREE.Vector3(...o.size));
+      let mm = 0;
+      for (let t = 0; t <= len; t += 2) if (box.containsPoint(a.clone().addScaledVector(d, -t).applyMatrix4(inv))) mm += 2;
+      if (mm >= 5) out.push(o.key);
+    }
+    return out;
   }
 
   /** Timings and labels of sub-step j of step s (the whole step when it is not split). */
-  planSub(s, j, { moving, added, turning, title = null, short = null, need = null }) {
+  planSub(s, j, { moving, added, turning, title = null, short = null, need = null, unseen = false, look = [] }) {
     moving.forEach(o => (o.sub[s] = j)); added.forEach(o => (o.sub[s] = j)); turning.forEach(o => (o.tsub = j));
     // one start time per object; a group that turns over moves as one, so its boards share one start
     const unitOf = o => { const k = o.kfs.find((f, i) => i > 0 && f.s === s); return k?.rigid ? `group ${k.rigid.key}` : o.key; };
@@ -944,12 +1117,13 @@ export class Viewer {
         if (o.kind !== PANEL && seen.has(o.part)) continue; seen.add(o.part); // every board its own tag (both B boards)
         labels.push({ o, text: o.kind === PANEL ? o.part : `${o.part} ${this.guide.parts[o.part].name.toLowerCase()}`, isNew: true });
       }
-      if (turning[0]) labels.push({ o: turning[0], text: '½ turn clockwise', isNew: true });
+      if (turning[0]) labels.push({ o: turning[0], text: turning[0].kind === 'cam_lock' ? '½ turn clockwise' : 'Turn', isNew: true });
       const hosts = new Set([...added, ...turning].map(o => o.parent));
-      hosts.forEach(k => { const p = this.byKey[k]; if (p && !p.context && !seen.has(p.part)) { labels.push({ o: p, text: p.part }); seen.add(p.part); } });
+      hosts.forEach(k => { const p = this.byKey[k]; if (p && !p.context && !seen.has(p.part)) { labels.push({ o: p, text: p.part }); if (!title) seen.add(p.part); } }); // in a sub-step every board its fittings go into has its tag
     }
     const involved = new Set([...moving, ...[...added, ...turning].map(o => this.byKey[o.parent]).filter(Boolean)]);
-    return { moving, added, turning, span, labels, involved, title, short, need };
+    if (!moving.length && !added.length && !turning.length) look.forEach(o => { labels.push({ o, text: o.part }); involved.add(o); });
+    return { moving, added, turning, span, labels, involved, title, short, need, unseen, look };
   }
 
   /** Camera framing (wide, close-up, whole piece) and tag spots for sub-step j of step s, at its end. */
@@ -961,19 +1135,23 @@ export class Viewer {
     // off the floor: fitted or in its group (a board that comes in a later sub-step of this step is still on the floor),
     // and the fittings on such boards; dowels in a board still lying on the floor do not stretch the view to the floor
     const loose = o => (o.kind === PANEL ? !!o.kfs[1] && (o.kfs[1].s > s || (o.kfs[1].s === s && (o.sub[s] ?? 0) > j)) : !!this.byKey[o.parent] && loose(this.byKey[o.parent]));
-    const placed = all.filter(o => !loose(o));
+    let placed = all.filter(o => !loose(o));
+    // a board of a sub-step is watched going onto the piece it belongs to (the drawer being built, not the cabinet behind it too)
+    if (this.split && pl.title && pl.moving.length) placed = this.joinedTo(pl.moving, placed);
     const wide = this.boxOf(all.length ? all : this.objs);
     const outs = [...pl.added, ...pl.turning].map(o => o.outDir.clone().applyQuaternion(o.group.parent.getWorldQuaternion(new THREE.Quaternion())));
     const avg = outs.reduce((a, v) => a.add(v), new THREE.Vector3());
     let dir = new THREE.Vector3(0.45, 0.62, 0.85);
     if (avg.length() > 0.3 * outs.length && outs.length) { avg.normalize(); dir = avg.clone().multiplyScalar(1.1).add(new THREE.Vector3(0.3, 0.55, 0.35)); if (avg.y > 0.8) dir.add(new THREE.Vector3(0.1, 0, 0.6)); }
     if (s === 0) dir = new THREE.Vector3(0, 0.8, 0.62);
-    const fbox = this.boxOf(focus.length ? focus : s > 0 && placed.length ? placed : all); // nothing new: look at what is built
+    const looked = pl.look?.filter(o => o.group.visible) || [];
+    const fbox = this.boxOf(focus.length ? focus : s > 0 && looked.length ? looked : s > 0 && placed.length ? placed : all); // nothing new: look at what is built
     const cam = { wide: this.camFrom(s === 0 ? fbox : focus.length && pl.moving.length ? wide : fbox.union ? fbox : wide, dir, 1.05) };
     if (s > 0 && !pl.moving.length && (pl.added.length || pl.turning.length)) {
       const first = (pl.added[0] || pl.turning[0]);
       const p0 = first.group.getWorldPosition(new THREE.Vector3());
-      const near = [...pl.added, ...pl.turning].filter(o => o.group.getWorldPosition(new THREE.Vector3()).distanceTo(p0) < 0.16);
+      // a sub-step's pieces are one action, so the close-up holds them all; a whole step shows the first place
+      const near = [...pl.added, ...pl.turning].filter(o => pl.title && this.split || o.group.getWorldPosition(new THREE.Vector3()).distanceTo(p0) < 0.16);
       // close-up with context: the fittings plus the part of their board around them (up to 25 cm each way),
       // so it is clear which board and which edge they go into
       const nb = this.boxOf(near), ctx = nb.clone();
@@ -994,13 +1172,27 @@ export class Viewer {
     const kfAt = o => o.kfs.find(k => k.s === s) || o.kfs[o.kfs.length - 1];
     // a back board that comes in is watched from behind; not when the whole piece turns or stands up with its back in it
     const fromBack = pl.moving.some(o => !kfAt(o).rigid && kfAt(o).P.z < this.finalBox.min.z + 10);
-    if (s > 0 && pl.moving.length) cam.wide = this.camFrom(this.boxOf(placed), new THREE.Vector3(0.75, 0.48, 0.85).add(fromBack ? new THREE.Vector3(-1.4, 0, -1.6) : new THREE.Vector3()), 1.05);
+    // a small board in a big piece (a drawer side in a wardrobe): itself and what is around it, not the whole piece
+    const around = this.boxOf(placed);
+    if (this.split && pl.title && pl.moving.length) { const b = this.boxOf(pl.moving), z = b.getSize(new THREE.Vector3()); around.intersect(b.expandByScalar(Math.max(0.35, 0.6 * Math.max(z.x, z.y, z.z)))); }
+    const eyeOf = v => v.target.clone().add(v.dir.clone().multiplyScalar((v.r / Math.tan((this.cam.fov * PI) / 360)) * 1.05));
+    if (s > 0 && pl.moving.length) {
+      const d = new THREE.Vector3(0.75, 0.48, 0.85).add(fromBack ? new THREE.Vector3(-1.4, 0, -1.6) : new THREE.Vector3());
+      cam.wide = this.camFrom(around, d, 1.05);
+      // a board of a sub-step that ends up behind another one from there (the right side of a drawer) is watched from
+      // the other hand
+      if (this.split && pl.title && pl.moving.length <= 4) {
+        const seen = v => pl.moving.filter(o => this.anchorFor(o, eyeOf(v), []).seen).length;
+        const other = this.camFrom(around, new THREE.Vector3(-d.x, d.y, d.z), 1.05);
+        if (!seen(cam.wide) && seen(other)) cam.wide = other;
+      }
+    }
     // the whole piece as it stands after this step (the landing preview keeps it in view at every step)
     const standing = this.objs.filter(o => o.kind === PANEL && o.group.visible);
     cam.whole = this.camFrom(this.boxOf(standing.length ? standing : all), new THREE.Vector3(0.75, 0.5, 0.95), 1.08);
     pl.cam = cam;
     const view = this.wideOnly ? cam.whole : cam.detail || cam.wide; // the view the tags are first seen in
-    const eye = view.target.clone().add(view.dir.clone().multiplyScalar((view.r / Math.tan((this.cam.fov * PI) / 360)) * 1.05));
+    const eye = eyeOf(view);
     const boards = this.objs.filter(o => o.kind === PANEL && o.group.visible), boxes = new Map(boards.map(o => [o, new THREE.Box3().setFromObject(o.inner)]));
     for (const l of pl.labels) {
       if (l.o.kind !== PANEL || !l.o.group.visible) continue;
@@ -1011,11 +1203,20 @@ export class Viewer {
     // front of it and name that one wrongly. Unless that leaves no board tag at all
     if (pl.labels.some(l => l.o.kind === PANEL && l.hidden) && !pl.labels.some(l => l.o.kind === PANEL && l.anchor && !l.hidden)) pl.labels.forEach(l => (l.hidden = false));
   }
-  /** The sub-steps of step s for the step panel: [{title, short, need, parts (put in), turns (cam locks tightened)}];
-   *  one entry with title null when it is not split. */
+  /** The given boards and everything they are joined to: boards that touch, one after the other, with their fittings. */
+  joinedTo(moving, placed) {
+    const boards = placed.filter(o => o.kind === PANEL), box = new Map(boards.map(o => [o, this.boxOf([o]).expandByScalar(0.004)]));
+    const seen = new Set(moving), queue = [...moving];
+    while (queue.length) { const a = box.get(queue.pop()); if (a) for (const o of boards) if (!seen.has(o) && a.intersectsBox(box.get(o))) { seen.add(o); queue.push(o); } }
+    return placed.filter(o => seen.has(o) || seen.has(this.byKey[o.parent]));
+  }
+
+  /** The sub-steps of step s for the step panel: [{title, short, need, parts (put in), turns (cam locks tightened),
+   *  unseen (its pieces are not in the 3D view)}]. Each has a title made from the guide, also when the step has only
+   *  one; null when nothing goes in, moves or turns in it (or the viewer shows whole steps). */
   subsOf(s) {
     return (this.plan?.[s]?.subs || []).map(u => ({ title: u.title, short: u.short, need: u.need,
-      parts: [...new Set(u.added.map(o => o.part))], turns: u.turning.length }));
+      parts: [...new Set(u.added.map(o => o.part))], turns: u.turning.length, unseen: u.unseen }));
   }
   /** The plan of the sub-step on show. */
   get pl() { return this.plan[this.cur].subs[this.sub] || this.plan[this.cur].subs[0]; }
@@ -1082,20 +1283,8 @@ export class Viewer {
       if (isNew) {
         const prev = idx > 0 ? o.kfs[idx - 1] : null;
         // sliding in (planSlides): turn and travel to the spot outside first, then straight in
-        const slide = prev && k.slide, q = slide ? Math.min(1, p / SLIDE) : p, r = slide ? Math.max(0, (p - SLIDE) / (1 - SLIDE)) : 0;
-        if (prev && k.rigid) {
-          // turned over or stood up with its group: about the group's centre, so the boards stay joined on the way
-          _turn.copy(k.Q).multiply(_inv.copy(prev.Q).invert());
-          _part.identity().slerp(_turn, q);
-          const c = slide ? (p < SLIDE ? tripTo(_mid, k.rigid.XA, k.slide, k.via, q) : _mid.lerpVectors(k.slide, k.rigid.XB, r)) : _mid.lerpVectors(k.rigid.XA, k.rigid.XB, p);
-          o.group.position.copy(prev.P).sub(k.rigid.XA).applyQuaternion(_part).add(c);
-          o.group.position.y += Math.sin(q * PI) * (k.lift ?? Math.max(o.arc, k.rigid.lift));
-        } else {
-          if (slide) p < SLIDE ? tripTo(o.group.position, prev.P, k.slide, k.via, q) : o.group.position.lerpVectors(k.slide, k.P, r);
-          else o.group.position.lerpVectors(prev ? prev.P : k.fromP || k.P, k.P, p);
-          if (prev && o.arc) o.group.position.y += Math.sin(q * PI) * (k.lift ?? o.arc);
-        }
-        o.group.quaternion.copy(prev ? prev.Q : k.Q).slerp(k.Q, q);
+        if (prev) poseOnWay(o.group.position, o.group.quaternion, prev, k, p, o.arc);
+        else { o.group.position.lerpVectors(k.fromP || k.P, k.P, p); o.group.quaternion.copy(k.Q); }
         o.inner.rotation.x = o.spinnable ? (1 - p) * 6 * PI : 0;
       } else { o.group.position.copy(k.P); o.group.quaternion.copy(k.Q); o.inner.rotation.x = 0; }
       // a door being worked on from the inside stands open (planSwings), once it hangs in its place

@@ -6,7 +6,7 @@ import { checkGuide } from './check.js';
 import { toolList, stepTools, toolIcon } from './tools.js';
 import { openActual, hasProfile } from './actualSize.js';
 import { manualPage, pageNumber, hasManual } from './manual.js';
-import { stepNotes, warnAt, guideLang } from './notes.js';
+import { stepNotes, sentences, warnAt, guideLang } from './notes.js';
 import { stepSpeech, plainSpeech } from './speech.js';
 import { createReader } from './readaloud.js';
 import { api } from './api.js';
@@ -166,7 +166,9 @@ function nowOf(s) {
   const list = viewer.subsOf(cur), u = list[sub] || null, title = u?.title || s.title;
   const need = (u?.title && u.need ? u.need : s.need).filter(([id]) => !packed(id));
   const tools = stepTools(guide, cur, list.length ? list : [{ parts: [], turns: 0 }]);
-  return { list, title, need, tools: tools[sub] || tools[0] || [], notes: stepNotes(guide, s, list)[sub] || [] };
+  // nothing to see in 3D, or a title that is only the manual's own: then the words must carry it all
+  const notes = !u?.title || u.unseen ? sentences(s.text) : stepNotes(guide, s, list)[sub] || [];
+  return { list, title, need, tools: tools[sub] || tools[0] || [], notes };
 }
 
 function stepPanel(s) {
