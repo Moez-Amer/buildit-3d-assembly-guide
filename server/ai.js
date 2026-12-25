@@ -16,6 +16,7 @@ const priceOf = (model, override) => {
   if (own?.length >= 2 && own.every(n => n >= 0)) return [own[0], own[1], own[2] ?? own[0], own[3] ?? 0];
   return PRICES.find(([re]) => re.test(model))?.[1] || null;
 };
+const SEARCH_USD = 0.01; // Claude's price for one web search, on top of the tokens
 /* Tokens of one call → { model, input, cached, cacheWrite, output, usd, source }.
    source "provider" = the API reported the price itself (OpenRouter); "estimate" = tokens × price table. */
 function bill(model, price, u, providerUsd) {
@@ -27,6 +28,9 @@ export class AiError extends Error {
   constructor(message, status, where) { super(message); this.status = status; this.where = where; }
 }
 
+/* ask(…, { search: n, onFound }) lets the model run one web search (up to n results) before it answers; onFound(urls) gets
+   the addresses of the results. Its price is part of the call. Only Claude and OpenRouter offer it. */
+
 /* Claude: streams text, returns the whole reply. ask(…, { maxTokens }) may lower the reply limit for one call;
    count() is the API's own token count of a request, free and not billed. */
 function anthropic({ model, maxTokens, priceOverride }) {
@@ -35,12 +39,17 @@ function anthropic({ model, maxTokens, priceOverride }) {
   return {
     name: 'Claude', model, price, maxTokens,
     async count(messages) { return (await client.messages.countTokens({ model, messages })).input_tokens; },
-    async ask(messages, { onText, onUsage, signal, maxTokens: cap } = {}) {
-      const stream = client.messages.stream({ model, max_tokens: Math.min(maxTokens, cap || maxTokens), messages }, { signal });
+    async ask(messages, { onText, onUsage, signal, maxTokens: cap, search, onFound } = {}) {
+      const stream = client.messages.stream({ model, max_tokens: Math.min(maxTokens, cap || maxTokens), messages,
+        ...(search ? { tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 1 }] } : {}) }, { signal });
       if (onText) stream.on('text', onText);
       const msg = await stream.finalMessage();
       const u = msg.usage || {}; // input_tokens excludes the cached part; output_tokens includes thinking
-      onUsage?.(bill(model, price, { input: u.input_tokens || 0, cached: u.cache_read_input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0, output: u.output_tokens || 0 }));
+      const b = bill(model, price, { input: u.input_tokens || 0, cached: u.cache_read_input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0, output: u.output_tokens || 0 });
+      const searches = u.server_tool_use?.web_search_requests || 0;
+      if (searches && b.usd != null) b.usd = Math.round((b.usd + searches * SEARCH_USD) * 10000) / 10000;
+      onUsage?.(b);
+      if (search) onFound?.(msg.content.filter(c => c.type === 'web_search_tool_result' && Array.isArray(c.content)).flatMap(c => c.content.map(r => r.url)).filter(Boolean).slice(0, search));
       if (msg.stop_reason === 'refusal') throw new AiError('The AI declined to read these photos. Try clearer photos of the manual pages.');
       if (msg.stop_reason === 'max_tokens') throw new AiError('The guide was too long to finish. Try fewer pages at once.');
       return msg.content.filter(b => b.type === 'text').map(b => b.text).join('');
@@ -68,12 +77,15 @@ function openaiCompatible({ baseUrl, apiKey, model, maxTokens, reasoning, priceO
       for (const m of messages) for (const b of typeof m.content === 'string' ? [{ type: 'text', text: m.content }] : m.content) n += b.type === 'text' ? Math.ceil(b.text.length / 4) : 1600;
       return n;
     },
-    async ask(messages, { onText, onThink, onUsage, signal, maxTokens: cap } = {}) {
+    async ask(messages, { onText, onThink, onUsage, signal, maxTokens: cap, search, onFound } = {}) {
+      if (search && !openrouter) throw new AiError('This model provider has no web search.', 400);
       const body = {
         model, max_tokens: Math.min(maxTokens, cap || maxTokens), stream: true, messages: messages.map(toMessage),
         stream_options: { include_usage: true }, // token counts arrive in the last chunk
         ...(openrouter ? { usage: { include: true } } : {}), // OpenRouter adds the real price it charged
         ...(reasoning ? { reasoning_effort: reasoning } : {}),
+        // one search with a fixed price ($0.007 for up to 10 results), whatever the model
+        ...(search ? { plugins: [{ id: 'web', engine: 'exa', max_results: Math.min(10, search) }] } : {}),
       };
       const res = await fetch(`${baseUrl.replace(/\/$/, '')}/chat/completions`, {
         method: 'POST', signal, body: JSON.stringify(body),
@@ -84,6 +96,7 @@ function openaiCompatible({ baseUrl, apiKey, model, maxTokens, reasoning, priceO
         throw new AiError(err?.error?.message || `${res.status} ${res.statusText}`, res.status, new URL(baseUrl).hostname);
       }
       let text = '', finish = null, buf = '', usage = null;
+      const found = [];
       const decoder = new TextDecoder();
       for await (const chunk of res.body) {
         buf += decoder.decode(chunk, { stream: true });
@@ -97,6 +110,7 @@ function openaiCompatible({ baseUrl, apiKey, model, maxTokens, reasoning, priceO
           if (ev.error) throw new AiError(ev.error.message || 'The AI stopped with an error.', ev.error.code || 500);
           const choice = ev.choices?.[0];
           if (ev.usage || choice?.usage) usage = ev.usage || choice.usage; // Moonshot puts it on the choice
+          for (const a of [...(choice?.delta?.annotations || []), ...(choice?.message?.annotations || [])]) if (a?.url_citation?.url) found.push(a.url_citation.url);
           const delta = choice?.delta?.content; // reasoning_content (thinking) is not part of the reply
           if (delta) { text += delta; onText?.(delta); }
           else if (choice?.delta?.reasoning_content) onThink?.();
@@ -107,6 +121,7 @@ function openaiCompatible({ baseUrl, apiKey, model, maxTokens, reasoning, priceO
         const cached = usage.prompt_tokens_details?.cached_tokens || usage.cached_tokens || 0; // prompt_tokens includes them
         onUsage?.(bill(model, price, { input: (usage.prompt_tokens || 0) - cached, cached, cacheWrite: 0, output: usage.completion_tokens || 0 }, typeof usage.cost === 'number' ? usage.cost : null));
       } else onUsage?.({ model, input: 0, cached: 0, cacheWrite: 0, output: 0, usd: null, source: 'not reported' });
+      if (search) onFound?.([...new Set(found)]);
       if (finish === 'content_filter') throw new AiError('The AI declined to read these photos. Try clearer photos of the manual pages.');
       if (finish === 'length') throw new AiError('The guide was too long to finish. Try fewer pages at once.');
       return text;

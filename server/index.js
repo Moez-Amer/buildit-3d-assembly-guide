@@ -16,6 +16,7 @@ import { normalizeGuide, isBoard, inBox } from '../web/src/guide.js';
 import { checkGuide, countIssues, issueLine } from '../web/src/check.js';
 import { autoFix } from '../web/src/autofix.js';
 import { applyEdits, isEditList } from '../web/src/edits.js';
+import { finishKind } from '../web/src/finishes.js';
 import { supabaseConfigured } from './supabase.js';
 import { checkGuideStorage, getGuideRecord, saveProcessedGuide, listGuideRows, deleteProcessedGuide } from './guide-store.js';
 import { canViewGuide, ownsGuide as owns, teamLook as team, guideForResponse, asyncRoute, withAccountLock } from './guide-access.js';
@@ -23,6 +24,8 @@ import { ratingOf, saveRating, ratingSummaries, allRatingSummaries, ratingCommen
 import { takeAsk, giveBackAsk, offTopicCount, noteOffTopic, deleteAsksOfGuide } from './db.js';
 import { noteAdminView } from './db.js';
 import { MAX_PAGES, countedPages } from './limits.js';
+import { lookupOn, lookupFinishes, mergeFinishes } from './finish-lookup.js';
+import { pageGetter } from './safe-fetch.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const DATA = path.join(here, 'data', 'guides');
@@ -38,6 +41,8 @@ const AUTOFIX = process.env.CHECK_AUTOFIX !== '0';
 // third pass: the model compares pictures of the 3D model with the manual. Off unless RENDER_COMPARE=1: on 14 scans it
 // never corrected a real instruction error, and its pictures show the assembly too small to check (frames the loose parts too)
 const COMPARE = process.env.RENDER_COMPARE === '1';
+// last pass: the colours the product comes in, from its web page (server/finish-lookup.js). Off unless FINISH_LOOKUP=1
+const FINISHES = lookupOn();
 checkConfig();
 // Legacy guide files/rows are imported explicitly once, never replayed at server startup.
 await mkdir(path.join(here, 'data'), { recursive: true });
@@ -189,7 +194,7 @@ app.post('/api/analyze', requireUser, (req, res, next) => {
   // every reply is kept in server/data/raw/<scan id>-<pass>.txt, so a scan that fails can be looked at without paying again
   const scanId = randomUUID().replace(/-/g, '').slice(0, 12);
   const keepRaw = (pass, text) => mkdir(RAW, { recursive: true }).then(() => writeFile(path.join(RAW, `${scanId}-${pass}.txt`), text)).catch(() => {});
-  const ask = (pass, messages, onText) => ai.ask(messages, { onText, signal: stop.signal, onThink: () => {
+  const ask = (pass, messages, onText, { by = ai, signal = stop.signal, ...more } = {}) => by.ask(messages, { ...more, onText, signal, onThink: () => {
       // the model reasons before it writes: show that it is alive (at most every 5 s)
       if (Date.now() - thinking > 5000) { if (!thinking) console.log(`${pass}: model is thinking`); thinking = Date.now(); if (pass === 'read') send({ type: 'progress', steps: 0, phase: 'thinking' }); }
     }, onUsage: u => {
@@ -211,7 +216,10 @@ app.post('/api/analyze', requireUser, (req, res, next) => {
     // safe corrections in code first (web/src/autofix.js): free, and the AI only sees what is left
     const autofixed = [];
     const tidy = g => { if (!AUTOFIX) return [g, checkGuide(g)]; const r = autoFix(g); autofixed.push(...r.fixes); r.fixes.forEach(f => console.log('autofix:', f)); return [r.guide, r.issues]; };
-    let [guide, checks] = tidy(normalizeGuide(json)), repaired = false;
+    // colours a reply names come from the manual; "page" is only ever set by the lookup below
+    const toGuide = j => normalizeGuide({ ...j, finishes: Array.isArray(j.finishes) ? j.finishes.filter(f => f && typeof f === 'object').map(f => ({ ...f, source: 'manual' })) : null });
+    let [guide, checks] = tidy(toGuide(json)), repaired = false;
+    const readFinishes = guide.finishes;
     const before = countIssues(checks);
     // Share AI-extracted tools after the first complete, validated response.
     if (guide.tools.length > 0) {
@@ -222,7 +230,7 @@ app.post('/api/analyze', requireUser, (req, res, next) => {
     const readReply = text => {
       const j = parseJson(text);
       if (!j) return null;
-      if (!isEditList(j)) return { guide: normalizeGuide(j), how: 'whole guide' };
+      if (!isEditList(j)) return { guide: toGuide(j), how: 'whole guide' };
       const r = applyEdits(guide, j.edits);
       if (r.skipped.length) console.log('edits skipped:', r.skipped.join('; '));
       return { guide: r.guide, how: `${r.applied} edits` };
@@ -279,6 +287,22 @@ app.post('/api/analyze', requireUser, (req, res, next) => {
           if (compared.dropped) console.log('compare: fix dropped,', compared.dropped);
         } else { compared.reply = /NO_CHANGES/.test(cmpRaw) ? 'no changes' : 'not valid JSON'; console.log('compare:', compared.reply); }
       } catch (e) { if (aborted) return; console.warn('compare pass skipped:', e.message); }
+    }
+
+    // a repair that answers with a whole guide may leave the colours out: the first reading's stay
+    if (!guide.finishes && readFinishes) guide = normalizeGuide({ ...guide, finishes: readFinishes });
+    // the colours the product comes in, from its own web page. Never holds up or breaks a scan: at most 45 seconds, and
+    // whatever goes wrong the guide is saved without them
+    if (FINISHES && asker && finishKind(guide)) {
+      send({ type: 'progress', steps: guide.steps.length, phase: 'colours' });
+      const limit = AbortSignal.any([stop.signal, AbortSignal.timeout(45000)]);
+      try {
+        const search = async prompt => { let urls = []; const reply = await ask('colours', [{ role: 'user', content: prompt }], undefined, { by: asker, signal: limit, search: 8, maxTokens: 600, onFound: u => { urls = u; } }); return { reply, urls }; };
+        const r = await lookupFinishes(guide, { search, get: pageGetter({ signal: limit }) });
+        r.tried.forEach(t => console.log(`colours: ${t.url}: ${t.why}`));
+        if (r.finishes.length) guide = normalizeGuide({ ...guide, finishes: mergeFinishes(guide, r.finishes) });
+        console.log(`colours: ${r.finishes.map(f => f.name).join(', ') || r.why || 'none found'}`);
+      } catch (e) { if (aborted) return; console.warn('colours not looked up:', e.message); }
     }
 
     guide.id = scanId;

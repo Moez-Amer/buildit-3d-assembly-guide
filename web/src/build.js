@@ -11,6 +11,7 @@ import { stepSpeech, plainSpeech } from './speech.js';
 import { createReader } from './readaloud.js';
 import { api } from './api.js';
 import { currentUser } from './account.js';
+import { openFinish, finishPicker } from './finish.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -50,7 +51,8 @@ export function openGuide(g) {
     viewer.onMove = () => { viewer.ctrl.autoRotate = false; $('z-fit').classList.add('moved'); };
   }
   viewer.resize();
-  viewer.load(g);
+  viewer.load(g, openFinish(g, recolour));
+  $('stage-card').classList.toggle('dyed', !!viewer.finish);
   thumbs = viewer.thumbnails();
   $('p-name').textContent = g.example ? g.product.replace(/\s*\(example\)\s*$/i, '') : g.product;
   const m = [`${g.steps.length} steps`];
@@ -64,6 +66,20 @@ export function openGuide(g) {
   renderBench();
   showCoach();
   render();
+}
+
+// another colour picked (finish.js): the 3D view at once, the part pictures right after, in place
+let recolourTimer = 0;
+function recolour(finish) {
+  viewer.setFinish(finish);
+  $('stage-card').classList.toggle('dyed', !!finish);
+  clearTimeout(recolourTimer);
+  const g = guide;
+  recolourTimer = setTimeout(() => {
+    if (guide !== g) return;
+    Object.assign(thumbs, viewer.thumbnails(Object.keys(g.parts).filter(id => g.parts[id].kind === PANEL)));
+    document.querySelectorAll('#step [data-find] img, #bench [data-find] img').forEach(img => { const t = thumbs[img.closest('[data-find]').dataset.find]; if (t) img.src = t; });
+  }, 160);
 }
 
 // the camera frames the model in the part of the stage that the legend, tool buttons and tip do not cover
@@ -125,6 +141,7 @@ function partsCheck() {
   const found = ids.filter(id => ticks.has(id)).length;
   return `<h2 class="step-title">Check the box</h2>
     <p class="instr">${tools.length ? 'Get these tools ready. Then u' : 'U'}npack everything and lay it out. Tick each part as you find it. Tap a part to see it in 3D.</p>
+    ${finishPicker('step')}
     ${tools.length ? `<p class="sub-h">Tools <small>${tools.length}</small></p><div class="need">${tools.map(e => `<div class="prow">${toolRow(e)}${tick(e.key, e.name)}</div>`).join('')}</div>` : ''}
     <p class="conf" id="found-n">Found ${found} of ${ids.length}</p>
     ${boards.length ? `<p class="sub-h">Boards <small>${count(boards)}</small></p><div class="need">${boards.map(row).join('')}</div>` : ''}
@@ -379,6 +396,7 @@ const boxIds = () => Object.keys(guide.parts).filter(id => inBox(guide.parts[id]
 
 /* ---------- all parts (drawer) ---------- */
 function renderBench() {
+  $('pd-finish').innerHTML = finishPicker('drawer');
   $('bench').innerHTML = Object.entries(guide.parts).filter(([, p]) => inBox(p)).map(([id, p]) => `
     <div class="pc" data-pc="${esc(id)}">
       <button class="img" data-find="${esc(id)}" aria-label="Find ${esc(p.name)} in 3D">${thumbs[id] ? `<img src="${thumbs[id]}" alt="">` : ''}</button>

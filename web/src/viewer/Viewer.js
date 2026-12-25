@@ -9,6 +9,8 @@ import { makeMaterials, makeBody, makeHardware, makeTurnArrow, dirQuat, shapeQua
 import { PANEL, isFamily, pegHole, pegReach, intoEdge } from '../guide.js';
 import { FAMILY_KINDS } from '../fittings.js';
 import { splitStep, FASTENER } from '../substeps.js';
+import { defaultFinish, lookFor } from '../finishes.js';
+import { dress, markNew } from './finish3d.js';
 
 const PI = Math.PI;
 const DUR = 1.3;
@@ -124,7 +126,8 @@ export class Viewer {
   }
 
   /* ---------- building the scene from a guide ---------- */
-  load(guide) {
+  /** finish: the colour the boards are drawn in (../finishes.js); left out = what the manual itself pictures, if anything. */
+  load(guide, finish = defaultFinish(guide)) {
     this.guide = guide; this.N = guide.steps.length;
     while (this.root.children.length) this.root.remove(this.root.children[0]);
     this.objs = []; this.byKey = {}; this.matCache = {};
@@ -484,9 +487,23 @@ export class Viewer {
     this.objs.forEach(o => { if (o.turnStep && !turnSteps[o.turnStep]) turnSteps[o.turnStep] = o; });
     this.turnArrows = Object.entries(turnSteps).map(([s, o]) => { const a = makeTurnArrow(this.M); o.group.add(a); return { s: +s, a, o }; });
     this.planSwings(panels, finalOf, atOf);
+    this.setFinish(finish);
 
     this.planSteps();
     this.setStep(0, true);
+  }
+
+  /** Draw the boards in a finish (null = as without one). Any time: the step, the camera and the animation carry on. */
+  setFinish(finish) {
+    this.finish = finish || null;
+    this.objs.forEach((o, i) => {
+      if (o.kind !== PANEL || o.context) return;
+      const look = lookFor(this.guide, o.part, this.finish);
+      if (!look && !o.inner.userData.dressed) return;
+      dress(o.inner, this.guide.parts[o.part], look, this.M, i);
+      o.mats = []; // the materials that glow while the part is new, as in addObj
+      o.inner.traverse(m => { if (m.isMesh && m.userData.plain !== this.M.hole) [].concat(m.material).forEach(x => x.emissive && !o.mats.includes(x) && o.mats.push(x)); });
+    });
   }
 
   /** The way in. A board, or a group moving as one (a drawer), whose straight path to where it goes in a step (its
@@ -1112,7 +1129,7 @@ export class Viewer {
     for (const o of this.objs) {
       const glow = this.cur > 0 && fresh.has(o) ? (o.kind === PANEL ? 0.05 + 0.1 * pulse : 0.2 + 0.3 * pulse) : 0;
       const f = this.flash && this.flash.part === o.part && now < this.flash.until ? 0.55 * pulse + 0.2 : 0;
-      o.mats.forEach(m => m.emissive.copy(acc).multiplyScalar(Math.max(glow, f) * (m.userData.glowGain ??= glowGain(m))));
+      o.mats.forEach(m => m.userData.base ? markNew(m, acc, Math.max(glow, f)) : m.emissive.copy(acc).multiplyScalar(Math.max(glow, f) * (m.userData.glowGain ??= glowGain(m))));
     }
     if (this.tween) {
       const p = Math.min(1, (now - this.tween.start) / (this.tween.ms || 900)), e = ease(p);
@@ -1362,17 +1379,20 @@ export class Viewer {
   }
 
   /* ---------- part thumbnails ---------- */
-  thumbnails() {
+  /** Pictures of the parts ({ id: data URL }); ids = only these. */
+  thumbnails(ids = Object.keys(this.guide.parts)) {
     const out = {}, tc = document.createElement('canvas'); tc.width = tc.height = 220;
     const tr = new THREE.WebGLRenderer({ canvas: tc, antialias: true, alpha: true, preserveDrawingBuffer: true });
     const ts = new THREE.Scene(); ts.add(new THREE.HemisphereLight(0xffffff, 0x8b8f86, 0.9 * PI));
     const l = new THREE.DirectionalLight(0xffffff, 0.6 * PI); l.position.set(1, 2, 1.5); ts.add(l);
     const tcam = new THREE.PerspectiveCamera(28, 1, 0.1, 100000);
-    for (const [id, part] of Object.entries(this.guide.parts)) {
+    for (const id of ids) {
+      const part = this.guide.parts[id];
       let obj;
       if (part.kind === PANEL) {
         const inst = this.guide.panels.find(p => p.part === id);
         obj = makeBody(part, inst ? this.holesOf[inst.key] : [], this.M);
+        dress(obj, part, lookFor(this.guide, id, this.finish), this.M, 0, true);
         const o = this.objs.find(x => x.key === inst?.key); if (o) obj.quaternion.copy(o.kfs[0].Q);
       } else {
         obj = makeHardware(part.kind, this.M, { len: part.len_mm, d: part.d_mm }, part).group; obj.rotation.set(0.35, -0.5, part.kind === 'cam_lock' ? PI / 2 + 0.3 : 0.25);
@@ -1386,7 +1406,7 @@ export class Viewer {
       tcam.position.copy(c.clone().add(dir.normalize().multiplyScalar((size / 2 / Math.tan((14 * PI) / 180)) * 1.02))); tcam.lookAt(c);
       tr.render(ts, tcam); out[id] = tc.toDataURL('image/png'); ts.remove(holder);
     }
-    tr.dispose();
+    tr.dispose(); tr.forceContextLoss(); // browsers keep few 3D contexts: colours can be changed many times
     return out;
   }
 }

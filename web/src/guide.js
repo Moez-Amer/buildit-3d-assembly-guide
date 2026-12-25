@@ -66,8 +66,12 @@
 //   manual:   { pdf: true } or { images: n }   the manual pages stored with the guide (server/data/pages/<id>/)
 //   steps:    [{ title, text, tip?, warn?, need:[[partId, qty]], tools?: [names from the top-level tools, or a packed
 //              tool's part id], confidence?, page? }]   (step 1 = steps[0]; without "tools" the build screen works them out)
+//   finishes: [{ name, source: "manual"|"page", url?, shown?, body?, front?, top?, parts? }]   optional: the colours the
+//             product comes in, for the 3D view and "What colour is yours?". Format and rules in finishes.js. The key is
+//             left out when nothing is known, so guides without it are exactly as before.
 
 import { FAMILY_KINDS, STYLES, styleOf } from './fittings.js';
+import { normFinishes } from './finishes.js';
 export { STYLES, styleOf };
 
 export const PANEL = 'panel';
@@ -390,6 +394,7 @@ export function normalizeGuide(raw) {
   // make sure every part used anywhere exists
   for (const s of steps) for (const [id] of s.need) if (!parts[id]) parts[id] = { name: 'Part', qty: 1, kind: 'other', size_mm: null, look: '', finish: null, material: null, color: null, len_mm: null, d_mm: null };
 
+  const finishes = normFinishes(raw.finishes, Object.keys(parts));
   return {
     version: 1, id: str(raw.id, ''), example: !!raw.example,
     product: str(raw.product, 'Your furniture').slice(0, 100),
@@ -399,7 +404,7 @@ export function normalizeGuide(raw) {
     tools: Array.isArray(raw.tools) ? raw.tools.map(t => str(t)).slice(0, 8) : [],
     scene: { wall_step: raw.scene?.wall_step ? clampInt(raw.scene.wall_step, 1, N, N) : null },
     unclear: Array.isArray(raw.unclear) ? raw.unclear.map(u => str(u)) : [],
-    parts, panels, hardware, holes, groups, steps,
+    parts, panels, hardware, holes, groups, steps, ...(finishes ? { finishes } : {}),
     ...(raw.manual?.pdf ? { manual: { pdf: true } } : raw.manual?.images > 0 ? { manual: { images: clampInt(raw.manual.images, 1, 200, 1) } } : {})
   };
 }
