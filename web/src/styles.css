@@ -493,3 +493,36 @@ body[data-view="build"] header.top, body[data-view="build"] .foot { display: non
 .dim-line, .dim-tick { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round }
 .dim-lab { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); white-space: nowrap; font: 700 12px/1 var(--f-mono);
   background: var(--ink); color: #fff; padding: 4px 6px; border-radius: 3px; box-shadow: 0 0 0 2px rgba(255, 255, 255, .85) }
+
+/* ---------- "What colour is yours?" (finish.js): the parts check and the All parts drawer ---------- */
+.fin { border-top: 1.5px dashed var(--perf); border-bottom: 1.5px dashed var(--perf); padding: 4px 0 }
+.fin > summary { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; list-style: none }
+.fin > summary::-webkit-details-marker { display: none }
+.fin > summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: -4px 6px 0 4px; border: solid var(--ink); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg) }
+.fin[open] > summary::after { margin-top: 4px; transform: rotate(225deg) }
+.fin-h { font: 600 16px/1.2 var(--f-head); flex: none }
+.fin-now { flex: 1; min-width: 0; text-align: right; color: var(--muted); font-size: 14px; line-height: 1.25 }
+.fin-p { margin: 0 0 10px; font-size: 15px; line-height: 1.4 }
+.fin-hint { display: none; gap: 3px; flex: none }
+.fin-hint i { width: 18px; height: 18px; border-radius: 3px; background-size: cover; box-shadow: inset 0 0 0 1px rgba(23, 21, 18, .28) }
+.fin:not([open]) .fin-now:empty + .fin-hint { display: flex }
+.fin-set { border: 0; margin: 0 0 12px; padding: 0; min-width: 0 }
+.fin-set legend { padding: 0; margin: 0 0 6px; font-size: 14px; color: var(--muted) }
+.fin-set legend a { color: var(--ink) }
+.fin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px 6px }
+#pd-finish .fin { margin-bottom: 14px }
+.fin-opt { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 3px; border-radius: 4px; cursor: pointer; text-align: center }
+.fin-opt > span:last-child { font: 500 12.5px/1.2 var(--f-body); overflow-wrap: anywhere }
+.fin-opt input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer }
+.fin-sw { position: relative; display: block; height: 40px; border-radius: 3px; overflow: hidden; background-size: cover; box-shadow: inset 0 0 0 1px rgba(23, 21, 18, .28) }
+.fin-sw i { position: absolute; inset: 0 0 0 58%; background-size: cover; box-shadow: -1px 0 0 rgba(23, 21, 18, .28) }
+.fin-sw.none { background: linear-gradient(to top right, transparent calc(50% - .8px), var(--ctrl-line) calc(50% - .8px) calc(50% + .8px), transparent calc(50% + .8px)), var(--stock) }
+.fin-opt:hover .fin-sw { box-shadow: inset 0 0 0 1px var(--ink) }
+.fin-opt:has(input:checked) .fin-sw { box-shadow: 0 0 0 2px var(--label), 0 0 0 4px var(--ink) }
+.fin-opt:has(input:checked) > span:last-child { font-weight: 700 }
+.fin-opt:has(input:focus-visible) { outline: 2.5px solid var(--ink); outline-offset: 2px }
+.fin-more { margin-bottom: 4px }
+.fin-more > summary { min-height: 44px; display: flex; align-items: center; font-size: 15px; cursor: pointer; text-decoration: underline }
+.fin-more > summary::-webkit-details-marker { display: none }
+/* a dark board can lie behind the step number: a halo in the stage's own colour, not seen on the empty stage */
+.stage-card.dyed #hud { text-shadow: 0 0 3px var(--stock), 0 0 3px var(--stock), 0 0 6px var(--stock), 0 0 10px var(--stock) }
