@@ -13,6 +13,7 @@
     "models": "blender -b --factory-startup --python assets/blender/hardware.py",
     "xcheck": "node scripts/xcheck.mjs",
     "audit3d": "node scripts/audit-3d.mjs",
+    "substeps": "node scripts/substeps.mjs",
     "eval": "node scripts/eval.mjs",
     "test:guide-storage": "node --test tests/guide-storage.test.mjs",
     "test": "node --test tests/*.test.mjs"
