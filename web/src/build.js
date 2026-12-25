@@ -7,7 +7,7 @@ import { toolList, stepTools, toolIcon } from './tools.js';
 import { openActual, hasProfile } from './actualSize.js';
 import { manualPage, pageNumber, hasManual } from './manual.js';
 import { stepNotes, sentences, warnAt, guideLang } from './notes.js';
-import { stepSpeech, plainSpeech } from './speech.js';
+import { stepSpeech, plainSpeech, clipName } from './speech.js';
 import { createReader } from './readaloud.js';
 import { api } from './api.js';
 import { currentUser } from './account.js';
@@ -50,6 +50,7 @@ export function openGuide(g) {
     viewer.onPick = part => (part ? showInfo(part) : ($('info').hidden = true));
     viewer.onMove = () => { viewer.ctrl.autoRotate = false; $('z-fit').classList.add('moved'); };
   }
+  loadClips(g.id);
   viewer.resize();
   viewer.load(g, openFinish(g, recolour));
   $('stage-card').classList.toggle('dyed', !!viewer.finish);
@@ -362,8 +363,18 @@ function speechNow(again) {
 }
 function readStep(again = false) {
   if (!guide || !reader.state.on || $('view-build').hidden) return reader.stop();
-  reader.say(speechNow(again), cur > 0 && !done ? guideLang(guide) : 'en');
+  // a recording of exactly these words; asked for in the middle of a step, the one of the sub-step alone will do
+  const lines = speechNow(again), said = [lines, again ? speechNow(false) : null].filter(Boolean).map(clipName).find(n => clips.names.has(n));
+  reader.say(lines, cur > 0 && !done ? guideLang(guide) : 'en', said && clips.id === guide.id ? `/api/guides/${encodeURIComponent(guide.id)}/voice/${said}.mp3` : null);
 }
+// the recordings saved with this guide (server/voice.js); none for most guides
+let clips = { id: null, names: new Set() };
+async function loadClips(id) {
+  clips = { id, names: new Set() };
+  if (id === 'example-bookcase') return;
+  try { const j = await (await api(`/api/guides/${encodeURIComponent(id)}/voice`)).json(); if (clips.id === id) clips.names = new Set(j.clips); } catch { /* the device's voice then */ }
+}
+if (import.meta.env.DEV) window.builditSpeech = () => ({ step: done ? 'done' : `${cur}.${sub + 1}`, lines: speechNow(false), name: clipName(speechNow(false)) }); // for scripts/voice.mjs
 function showReader() {
   const { on, speaking, problem } = reader.state, b = $('b-again');
   $('b-read').hidden = !reader.supported;

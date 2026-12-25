@@ -1,4 +1,5 @@
-// Read aloud: speaks the steps with the voices built into the browser (speechSynthesis; free, works offline).
+// Read aloud: plays the recording saved with the guide when there is one (scripts/voice.mjs), else speaks with the voices
+// built into the browser (speechSynthesis; free, works offline).
 // Some browser voices are online ones that send the text to their maker's servers. They are never used without asking.
 import { pickVoice } from './speech.js';
 
@@ -9,7 +10,7 @@ const KEY = 'bi-read', ONLINE = 'bi-read-online';
  *   on (the person's choice, remembered), speaking,
  *   problem: null | "online" (only an online voice; ask first) | "none" (no voice for this language).
  */
-export function createReader({ synth = globalThis.speechSynthesis, Utterance = globalThis.SpeechSynthesisUtterance, store, onChange = () => {}, locale = globalThis.navigator?.language } = {}) {
+export function createReader({ synth = globalThis.speechSynthesis, Utterance = globalThis.SpeechSynthesisUtterance, store, onChange = () => {}, locale = globalThis.navigator?.language, player = globalThis.Audio ? new Audio() : null } = {}) {
   const supported = !!(synth && Utterance);
   const state = { on: supported && store.get(KEY) === '1', speaking: false, problem: null };
   let run = 0, timers = [], live = null; // live: the utterance being spoken (kept, or Chrome may drop its events)
@@ -22,12 +23,15 @@ export function createReader({ synth = globalThis.speechSynthesis, Utterance = g
   function stop() {
     run++; timers.forEach(clearTimeout); timers = []; waiting = null; live = null;
     if (supported && (synth.speaking || synth.pending)) synth.cancel();
+    if (player && !player.paused) player.pause();
     set({ speaking: false });
   }
 
-  /** Speak a list of short texts, one after the other. Whatever was being said stops. */
-  function say(lines, lang = 'en') {
+  /** Speak a list of short texts, one after the other. Whatever was being said stops. clip: address of a recording of
+   *  these texts; if it cannot be played the device's voice says them. */
+  function say(lines, lang = 'en', clip = null) {
     if (!supported) return;
+    if (clip && player && lines.length) return play(lines, lang, clip);
     const busy = synth.speaking || synth.pending;
     stop();
     if (!lines.length) return;
@@ -74,6 +78,17 @@ export function createReader({ synth = globalThis.speechSynthesis, Utterance = g
     for (let t = 150; t < 2500; t += 150) later(() => { if (now() && !state.speaking && waiting && !live) choose(t + 150 >= 2500); }, t);
   }
 
+  function play(lines, lang, clip) {
+    stop();
+    const me = run, now = () => me === run, speak = () => { if (now()) say(lines, lang); };
+    waiting = { lines, lang, clip }; set({ problem: null });
+    player.onended = () => { if (now()) set({ speaking: false }); };
+    player.onerror = speak;
+    player.src = clip;
+    player.play().then(() => { if (now()) { waiting = null; set({ speaking: true }); } },
+      e => { if (e?.name !== 'NotAllowedError' && e?.name !== 'AbortError') speak(); }); // not allowed: `waiting` keeps it until the first tap
+  }
+
   const remember = v => store.set(KEY, v ? '1' : '0');
   return {
     supported, state, say, stop,
@@ -82,6 +97,6 @@ export function createReader({ synth = globalThis.speechSynthesis, Utterance = g
     /** The answer to "only an online voice": yes = use it from now on. */
     allowOnline(yes) { store.set(ONLINE, yes ? '1' : '0'); remember(yes); set({ on: yes, problem: null }); },
     /** Call on every tap: says what could not be said before the first one. */
-    tapped() { if (waiting && !live && !state.speaking && state.on) { const w = waiting; say(w.lines, w.lang); } },
+    tapped() { if (waiting && !live && !state.speaking && state.on) { const w = waiting; say(w.lines, w.lang, w.clip); } },
   };
 }

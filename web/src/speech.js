@@ -37,7 +37,10 @@ export function sayId(id, guide, lang = 'en') {
 /** A text as it is spoken: units, signs and part numbers in words, no web addresses. */
 export function sayText(text, guide, lang = 'en') {
   const W = words(lang), ids = Object.keys(guide?.parts || {});
-  let t = ` ${String(text || '')} `.replace(/\b(?:https?:\/\/|www\.)\S+/gi, '').replace(/\S+@\S+\.\S+/g, '');
+  let t = ` ${String(text || '')} `;
+  // a bare number in brackets after a name, "both front rails (9)", is said as "board 9"
+  for (const id of ids) t = t.replace(new RegExp(`\\(${reEsc(id)}\\)`, 'g'), () => `(${sayId(id, guide, lang)})`);
+  t = t.replace(/\b(?:https?:\/\/|www\.)\S+/gi, '').replace(/\S+@\S+\.\S+/g, '');
   // part numbers in the text: long ones by their last digits, codes letter by letter. Plain letters and small numbers
   // ("board 4", "screw A") are said as they stand.
   for (const id of ids.filter(x => /^\d{5,}$/.test(x) || (x.length > 1 && x.length < 7 && /^[A-Za-z]*\d*[A-Za-z]*$/.test(x) && /[A-Z]|\d[a-z]|[a-z]\d/.test(x))).sort((a, b) => b.length - a.length)) {
@@ -111,6 +114,17 @@ export function stepSpeech(guide, o, lang = 'en') {
   if (o.doubt) out.push(W.doubt);
   // names and texts come from the manual; what this module wrote itself passes through unchanged
   return chunks(out.map(t => sayText(t, guide, lang)));
+}
+
+/** The name of the saved recording of a spoken text (server/data/voice/<guide>/<name>.mp3). It comes from the words, so a
+ *  text that changes no longer finds its old recording and the device's voice says it. */
+export function clipName(lines) {
+  const s = lines.join(' ');
+  let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return [b, a].map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
 }
 
 /** Any other text of the app (the parts check, the finished screen) as utterances. */

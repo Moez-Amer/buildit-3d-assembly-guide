@@ -31,6 +31,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const DATA = path.join(here, 'data', 'guides');
 const RECOVERY = path.join(here, 'data', 'recovery');
 const RAW = path.join(here, 'data', 'raw');
+const VOICE = path.join(here, 'data', 'voice'); // recordings of the spoken steps, per guide
 const PAGES = path.join(here, 'data', 'pages'); // the manual each guide was made from, to show next to its steps
 // the library ("Available manuals") is in the repo, so every copy has it: library/manuals.json, guides/, covers/
 const LIB = path.join(here, '..', 'library'), COVERS = path.join(LIB, 'covers');
@@ -486,7 +487,8 @@ async function cleanupGuideFiles(id) {
   const local = [
     rm(path.join(DATA, `${id}.json`), { force: true }),
     rm(path.join(RECOVERY, `${id}.json`), { force: true }),
-    rm(path.join(PAGES, id), { recursive: true, force: true })
+    rm(path.join(PAGES, id), { recursive: true, force: true }),
+    rm(path.join(VOICE, id), { recursive: true, force: true })
   ];
   for (const result of await Promise.allSettled(local)) {
     if (result.status === 'rejected') console.warn(`local cleanup ${id}:`, result.reason.message);
@@ -587,6 +589,15 @@ app.get('/api/guides/:id/manual.pdf', manualViewable, (req, res) => {
 app.get('/api/guides/:id/page/:n', manualViewable, (req, res) => {
   if (!/^\d{1,3}$/.test(req.params.n)) return res.status(400).end();
   res.sendFile(path.join(PAGES, req.params.id, `${req.params.n.padStart(3, '0')}.jpg`), err => err && res.status(404).end());
+});
+// recordings of the spoken steps (scripts/voice.mjs), named after their words (clipName in web/src/speech.js)
+app.get('/api/guides/:id/voice', viewable, asyncRoute(async (req, res) => {
+  const files = await readdir(path.join(VOICE, req.params.id)).catch(() => []);
+  res.json({ clips: files.filter(f => /^[0-9a-f]{16}\.mp3$/.test(f)).map(f => f.slice(0, 16)) });
+}));
+app.get('/api/guides/:id/voice/:name.mp3', viewable, (req, res) => {
+  if (!/^[0-9a-f]{16}$/.test(req.params.name)) return res.status(400).end();
+  res.sendFile(path.join(VOICE, req.params.id, `${req.params.name}.mp3`), { maxAge: '30d', headers: { 'Cache-Control': 'private, max-age=2592000' }, cacheControl: false }, err => err && !res.headersSent && res.status(404).end());
 });
 app.get('/api/guides/:id', viewable, (req, res) => {
   res.json(guideForResponse(req.guideRow.payload, { admin: isAdmin(req.user), manual: ownsGuide(req.user, req.guideRow) }));

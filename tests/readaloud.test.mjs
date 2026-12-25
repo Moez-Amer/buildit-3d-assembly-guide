@@ -66,3 +66,16 @@ test('no speech in the browser: not supported, and nothing breaks', () => {
   const r = createReader({ synth: null, Utterance: null, store: { get: () => '1', set() {} } });
   assert.equal(r.supported, false); assert.equal(r.state.on, false); r.say(['One.']); r.stop();
 });
+
+test('a saved recording is played instead of the device voice; when it cannot be played the device voice speaks', async () => {
+  const run = async fails => {
+    const e = setup({ voices: local }), player = { paused: true, src: '', play() { if (fails) return Promise.reject(new Error('gone')); this.paused = false; return Promise.resolve(); }, pause() { this.paused = true; } };
+    const r = createReader({ synth: e.synth, Utterance: class { constructor(t) { this.text = t; } }, store: { get: () => null, set() {} }, locale: 'en-GB', player });
+    r.turn(true); r.say(['One.'], 'en', '/clip.mp3'); await wait(30);
+    return { e, r, player };
+  };
+  const ok = await run(false);
+  assert.deepEqual([ok.e.said, ok.player.src, ok.r.state.speaking], [[], '/clip.mp3', true]);
+  ok.r.stop(); assert.deepEqual([ok.player.paused, ok.r.state.speaking], [true, false]);
+  assert.deepEqual((await run(true)).e.said, [['One.', 'Daniel']]);
+});
