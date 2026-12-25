@@ -220,13 +220,6 @@ body[data-view="build"] header.top, body[data-view="build"] .foot { display: non
 .snum { margin: 0; display: flex; align-items: baseline; gap: 6px; font: 650 72px/.9 var(--f-head); font-stretch: 88%; letter-spacing: -.05em; font-variant-numeric: tabular-nums }
 .snum small { font: 500 17px var(--f-mono); color: var(--muted); letter-spacing: 0 }
 .snum.word { font-size: 26px; letter-spacing: -.02em; line-height: 1.1; max-width: 12em }
-/* sub-step k of n under the step number */
-.hud .hl { display: flex; flex-direction: column; gap: 10px }
-.subn { margin: 0; align-self: flex-start; display: flex; align-items: center; gap: 4px; font: 500 13px var(--f-mono); color: var(--ink); background: rgba(246, 243, 236, .85); padding: 4px 8px 4px 4px; border-radius: 4px }
-.subn i { width: 16px; height: 5px; border-radius: 2px; background: var(--stock-2) }
-.subn i.d, .subbar i.d { background: #8F8778 }
-.subn i.c, .subbar i.c { background: var(--ink) }
-.subn span { margin-left: 6px }
 .legend { display: inline-flex; align-items: center; gap: 7px; font: 500 13px var(--f-body); color: var(--muted); background: rgba(246, 243, 236, .85); padding: 4px 8px; border-radius: 4px; margin-top: 4px }
 .legend i { width: 12px; height: 12px; border-radius: 3px; background: var(--accent); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .15) }
 .tools { position: absolute; left: 14px; bottom: 14px; display: flex; gap: 6px; flex-wrap: wrap }
@@ -263,7 +256,8 @@ body[data-view="build"] header.top, body[data-view="build"] .foot { display: non
 .progress button.done { background-color: #8F8778 }
 .progress button.cur { background-color: var(--ink) }
 .progress button:hover:not(.cur) { background-color: #B5AD9E }
-.step-title { font-size: 30px; letter-spacing: -.035em }
+.step-title { font-size: 32px; letter-spacing: -.035em }
+.step-title.long { font-size: 26px; letter-spacing: -.03em }
 .instr { font-size: 18px; line-height: 1.5; margin: 0; max-width: 60ch }
 .sub-h { margin: 0 0 -8px; display: flex; align-items: center; justify-content: space-between; gap: 10px; font: 700 12px var(--f-head); letter-spacing: .08em; text-transform: uppercase; color: var(--muted) }
 .sub-h small { font: 500 12px var(--f-mono); letter-spacing: 0; text-transform: none }
@@ -283,7 +277,6 @@ body[data-view="build"] header.top, body[data-view="build"] .foot { display: non
 .npart.tool.plain:hover { background: none }
 .npart.tool .nm small { font: 400 13px var(--f-body) }
 .tuse { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
-.tuse-h { font: 700 12px var(--f-head); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-right: 2px }
 .tchip { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 5px 11px 5px 8px; border-radius: 4px; background: var(--stock); font: 600 14px/1.2 var(--f-head) }
 .tchip code { font: 700 12px/1 var(--f-mono); border: 1.5px solid var(--ink); border-radius: 3px; padding: 2px 4px }
 /* parts check rows: the row finds the part in 3D, the box on the right ticks it off */
@@ -307,30 +300,48 @@ body[data-view="build"] header.top, body[data-view="build"] .foot { display: non
 .callout.check ul { margin: 6px 0 0; padding-left: 18px }
 .conf { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 7px; margin: 0 }
 .conf i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none }
-.mpage { border: 1px solid var(--line); border-radius: 4px; padding: 10px 12px; font-size: 15px }
-.mpage summary { cursor: pointer; font: 600 15px var(--f-head) }
-.mpage img { display: block; width: 100%; margin-top: 8px; border-radius: 4px; background: #fff; min-height: 120px }
-/* a big step in sub-steps: the bar, what to do now, and a look at the next one */
-.subbar { display: flex; align-items: center; gap: 4px; margin-top: -4px }
-.subbar i { flex: 1; height: 6px; border-radius: 3px; background: var(--stock-2) }
-.subbar span { font: 500 13px var(--f-mono); margin-left: 10px; white-space: nowrap }
-.sub-title { font-size: 24px; letter-spacing: -.03em; margin-bottom: -6px }
-.then { margin: -4px 0 0; font-size: 14px; color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
-.then code { font: 700 12px/1 var(--f-mono); color: var(--ink); border: 1.5px solid var(--ink); border-radius: 3px; padding: 3px 5px }
-.then b { color: var(--ink); font: 600 16px var(--f-head) }
-.upnext { margin: 0; padding-top: 14px; border-top: 1.5px dashed var(--perf); font-size: 14px; color: var(--muted) }
-.upnext b { display: block; margin-top: 2px; color: var(--ink); font: 600 16px var(--f-head) }
-.ask { border: 1px solid var(--line); border-radius: 4px }
-.ask summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; font: 600 15px var(--f-head) }
-.ask summary::-webkit-details-marker { display: none }
-.ask summary small { font: 400 14px var(--f-body); color: var(--muted); display: inline-flex; align-items: center; gap: 6px }
-.ask summary small::after { content: ""; width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg) translateY(-2px); transition: transform .2s }
-.ask[open] summary small::after { transform: rotate(-135deg) translateY(-1px) }
+.conf.high i { background: var(--ok) } .conf.medium i { background: #C98A00 } .conf.low i { background: var(--warn) }
+/* above the step: read aloud, and where you are in a step of several actions */
+.stephead { display: flex; align-items: center; gap: 8px; margin-top: -6px }
+.subbar { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-left: 8px }
+.subbar i { flex: 1; max-width: 44px; height: 6px; border-radius: 3px; background: var(--stock-2) }
+.subbar i.d { background: #8F8778 }
+.subbar i.c { background: var(--ink) }
+.subbar span { font: 500 14px var(--f-mono); margin-left: 8px; white-space: nowrap }
+.read-note .row { margin-top: 10px }
+.read-note .row > .btn { flex: 0 1 auto; background: var(--label) }
+/* the parts to take now: picture first, then how many, the manual's number and the name */
+.notes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 18px; line-height: 1.4; max-width: 60ch }
+.ptiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 14px }
+.ptile { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 12px; align-items: center; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--ink); text-align: left; font: inherit; cursor: pointer }
+.ptile img, .ptile .noimg { width: 76px; height: 76px; object-fit: contain; background: var(--stock); border-radius: 4px; display: block; transition: background-color .15s }
+.ptile:hover img { background: var(--stock-2) }
+.pt { min-width: 0; display: flex; flex-direction: column; gap: 4px }
+.pq { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px }
+.pq b { font: 700 22px/1 var(--f-mono); font-variant-numeric: tabular-nums }
+.pq code { font: 700 13px/1 var(--f-mono); border: 1.5px solid var(--ink); border-radius: 3px; padding: 3px 5px }
+.pn { font: 600 14px/1.2 var(--f-head); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden }
+.ptile small { font: 500 12px var(--f-mono); color: var(--muted) }
+/* what waits behind one tap: the manual's text and page, and the question box */
+.fold, .ask { border: 1px solid var(--line); border-radius: 4px }
+.fold > summary, .ask summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; min-height: 46px; padding: 10px 36px 10px 14px; font: 600 15px var(--f-head); position: relative }
+.fold > summary::-webkit-details-marker, .ask summary::-webkit-details-marker { display: none }
+.fold > summary::after, .ask summary::after { content: ""; position: absolute; right: 16px; top: 18px; width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); transition: transform .2s }
+.fold[open] > summary::after, .ask[open] summary::after { transform: translateY(4px) rotate(-135deg) }
+.fold > summary:hover, .ask summary:hover { background: var(--stock) }
+.fold > summary small { font-family: var(--f-body); font-weight: 400 }
+.fold-in { padding: 4px 14px 14px; display: flex; flex-direction: column; gap: 12px }
+.fold-in h3 { font-size: 18px; letter-spacing: -.015em }
+.fold-in .instr { font-size: 17px }
+.mpage img { display: block; width: 100%; border-radius: 4px; background: #fff; min-height: 120px }
+#step .fold + .ask { margin-top: 0 }
 .ask form { display: flex; gap: 8px; padding: 0 14px 14px }
 .ask input { min-height: 48px; padding: 10px 12px; font-size: 16px }
 .ask-signin { margin: 0; padding: 0 14px 14px; font-size: 15px }
 .answer { margin: 0 14px 14px; font-size: 15px; background: var(--stock); border-radius: 4px; padding: 10px 12px; white-space: pre-wrap }
-.nav { flex: none; display: flex; gap: 10px; padding: 12px 14px 14px; border-top: 1.5px dashed var(--perf) }
+/* more to read below the edge: the text fades out */
+.side.cut .nav::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 34px; margin-bottom: 1.5px; background: linear-gradient(transparent, var(--label)); pointer-events: none }
+.nav { position: relative; flex: none; display: flex; gap: 10px; padding: 12px 14px 14px; border-top: 1.5px dashed var(--perf) }
 .nav #prev { width: 56px; padding: 0; flex: none; border-color: var(--ctrl-line) }
 .nav #next { flex: 1; min-width: 0; justify-content: space-between; min-height: 56px; font-size: 17px; padding: 0 20px }
 #next-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
@@ -348,11 +359,13 @@ body[data-view="build"] header.top, body[data-view="build"] .foot { display: non
   .bb-acts .ibtn { width: 40px; padding: 0 }
   .layout { grid-template-columns: 1fr; grid-template-rows: minmax(0, 44fr) minmax(0, 56fr); padding: 0 8px max(8px, env(safe-area-inset-bottom)); gap: 8px }
   .snum { font-size: 52px }
-  .subn { display: none } /* the step panel right below shows the same bar; over the small 3D view it would cover tags */
   .snum.word { font-size: 20px }
-  .side-body { padding: 22px 16px 16px; gap: 16px }
-  .step-title { font-size: 25px }
-  .instr { font-size: 17px }
+  .side-body { padding: 14px 16px 16px; gap: 12px }
+  .stephead { margin-top: -4px }
+  #step { gap: 14px }
+  .step-title { font-size: 26px }
+  .step-title.long { font-size: 22px }
+  .instr, .notes { font-size: 17px }
   .nav { padding: 10px 10px 10px }
   .help { top: 56px; right: 10px }
 }
@@ -361,6 +374,13 @@ body[data-view="build"] header.top, body[data-view="build"] .foot { display: non
   .tools .ibtn svg { display: block }
   .tools .ibtn, .zoom #z-fit { padding: 0; width: 40px }
   .info { bottom: 62px }
+  .ptiles { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px }
+  .ptile { grid-template-columns: 64px minmax(0, 1fr); gap: 10px }
+  .ptile img, .ptile .noimg { width: 64px; height: 64px }
+  /* on a phone the pressed button says it: the words make room for "2 of 14" */
+  #b-again span { display: none }
+  #b-again { width: 40px; padding: 0 }
+  .subbar.many i { display: none }
   .coach { bottom: 62px; padding: 8px 36px 8px 12px }
   .coach-list { font-size: 13px; gap: 2px 12px }
   .legend { font-size: 12px }

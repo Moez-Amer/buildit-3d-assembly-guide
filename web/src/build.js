@@ -6,6 +6,9 @@ import { checkGuide } from './check.js';
 import { toolList, stepTools, toolIcon } from './tools.js';
 import { openActual, hasProfile } from './actualSize.js';
 import { manualPage, pageNumber, hasManual } from './manual.js';
+import { stepNotes, warnAt, guideLang } from './notes.js';
+import { stepSpeech, plainSpeech } from './speech.js';
+import { createReader } from './readaloud.js';
 import { api } from './api.js';
 import { currentUser } from './account.js';
 
@@ -67,9 +70,7 @@ export function openGuide(g) {
 function layoutStage() {
   if (!viewer) return;
   const st = $('stage-card').getBoundingClientRect(); if (!st.height) return;
-  // the sub-step bar under the step number too, where the stage is tall enough to spare the room (not on phones)
-  const lg = $('hud2'), sb = $('hud-sub'), below = el => (el.hidden ? 0 : el.getBoundingClientRect().bottom - st.top);
-  const top = Math.max(16, below(lg), narrow.matches ? 0 : below(sb)) + 8;
+  const lg = $('hud2'), top = Math.max(16, lg.hidden ? 0 : lg.getBoundingClientRect().bottom - st.top) + 8;
   const lows = [...$('stage-card').querySelectorAll('.tools, .zoom')];
   if (!$('hint').hidden && $('hint').parentElement === $('stage-card')) lows.push($('hint'));
   const bottom = st.bottom - Math.min(...lows.map(e => e.getBoundingClientRect().top)) + 8;
@@ -110,7 +111,7 @@ const toolRow = e => {
     + `<span class="nm"><b>${esc(e.name)}</b>${note ? `<small>${esc(note)}</small>` : ''}</span>${e.part ? `<span class="q">${guide.parts[e.part].qty || 1}×</span>` : ''}</${tag}>`;
 };
 // the tools one step or sub-step uses, in one line
-const toolLine = list => !list.length ? '' : `<div class="tuse"><span class="tuse-h">Tools</span>${list.map(e =>
+const toolLine = list => !list.length ? '' : `<div class="tuse" role="group" aria-label="Tools">${list.map(e =>
   `<span class="tchip">${toolIcon(e.type, 18)}${e.part ? `<code>${esc(e.part)}</code>` : ''}<span>${esc(e.name)}</span></span>`).join('')}</div>`;
 // parts lists leave out the tools packed in the box: the tools line names them
 const packed = id => tools.some(e => e.part === id);
@@ -132,36 +133,53 @@ function partsCheck() {
     ${checkBox(0)}`;
 }
 
+// one part to take now: its picture, how many, and the manual's number and name to match it with
+const partTile = ([id, n]) => {
+  const p = guide.parts[id] || {};
+  // the size only where it tells two fittings of a kind apart and the name does not say it
+  const twin = !isBoard(p) && !/\d/.test(p.name || '') && Object.entries(guide.parts).some(([x, o]) => x !== id && o.kind === p.kind && !isBoard(o));
+  const sz = twin ? sizeText(p) : '';
+  return `<button class="ptile" data-find="${esc(id)}" aria-label="${n} × ${esc(p.name)}, ${esc(id)}. Show in 3D">${thumbs[id] ? `<img src="${thumbs[id]}" alt="">` : '<span class="noimg"></span>'}`
+    + `<span class="pt"><span class="pq"><b>${n}×</b><code>${esc(id)}</code></span><span class="pn">${esc(p.name)}</span>${sz ? `<small>${sz}</small>` : ''}</span></button>`;
+};
+
+// What a step or sub-step shows: one action, the parts and the tool for it. A sub-step's own title is the action; a
+// step without one uses the manual's title. notes = what the manual's text says and the action line does not (notes.js).
+function nowOf(s) {
+  const list = viewer.subsOf(cur), u = list[sub] || null, title = u?.title || s.title;
+  const need = (u?.title && u.need ? u.need : s.need).filter(([id]) => !packed(id));
+  const tools = stepTools(guide, cur, list.length ? list : [{ parts: [], turns: 0 }]);
+  return { list, title, need, tools: tools[sub] || tools[0] || [], notes: stepNotes(guide, s, list)[sub] || [] };
+}
+
 function stepPanel(s) {
-  const N = guide.steps.length, pn = hasManual(guide) ? pageNumber(s.page) : null;
+  const pn = hasManual(guide) ? pageNumber(s.page) : null, now = nowOf(s);
   // a step the automatic check flags is never shown as "read clearly"
   const conf = s.confidence === 'high' && issues.some(i => i.step === cur) ? 'medium' : s.confidence;
-  const confColor = { high: 'var(--ok)', medium: '#C98A00', low: 'var(--warn)' }[conf];
-  const confText = { high: 'Read clearly from the manual', medium: 'Partly guessed. Check the manual', low: 'Unclear in the scan. Check the manual' }[conf];
-  const need = s.need.filter(([id]) => !packed(id)).map(([id, q]) => partRow(id, q)).join('');
-  const next = cur < N ? guide.steps[cur] : null;
-  // a big step comes in sub-steps: one action at a time, the manual's own text below it
-  const list = viewer.subsOf(cur), split = list.length > 1, last = !split || sub === list.length - 1;
-  const use = stepTools(guide, cur, list.length ? list : [{ parts: [], turns: 0 }]);
-  return `<h2 class="step-title">${esc(s.title)}</h2>
-    ${split ? `${subHead(list, use)}<p class="sub-h">From the manual</p><p class="instr">${esc(s.text)}</p>`
-      : `<p class="instr">${esc(s.text)}</p>${need ? `<p class="sub-h">You need</p><div class="need">${need}</div>` : ''}${toolLine(use[0])}`}
+  const confText = guide.example ? '' : { high: 'Read clearly from the manual', medium: 'Partly guessed. Check the manual', low: 'Unclear in the scan. Check the manual' }[conf] || '';
+  const doubt = confText && conf !== 'high';
+  return `<h2 class="step-title${now.title.length > 52 ? ' long' : ''}">${esc(now.title)}</h2>
     ${s.warn ? `<div class="callout warn">${ICON_WARN}<span>${esc(s.warn)}</span></div>` : ''}
-    ${s.tip ? `<div class="callout tip">${ICON_TIP}<span>${esc(s.tip)}</span></div>` : ''}
+    ${now.need.length ? `<div class="ptiles">${now.need.map(partTile).join('')}</div>` : ''}
+    ${toolLine(now.tools)}
+    ${now.notes.length ? `<ul class="notes">${now.notes.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
     ${checkBox(cur)}
-    ${guide.example ? '' : `<p class="conf"><i style="background:${confColor}"></i>${confText}${s.page && !pn ? ` · manual page ${esc(s.page)}` : ''}</p>`}
-    ${pn ? `<details class="mpage" id="mpage"${pageOpen ? ' open' : ''}><summary>Compare with the manual · page ${pn}</summary><a target="_blank" rel="noopener"><img alt="Manual page ${pn}"></a></details>` : ''}
-    ${last ? `<p class="upnext">${next ? `Up next · step ${cur + 1}<b>${esc(next.title)}</b>` : 'This is the last step.'}</p>` : ''}`;
+    <details class="fold" id="full"${fullOpen ? ' open' : ''}><summary><span>Full instruction${pn ? ' and manual page' : ''}</span>${doubt ? `<small class="conf ${conf}"><i></i>${confText}</small>` : ''}</summary>
+      <div class="fold-in">
+        ${now.title === s.title ? '' : `<h3>${esc(s.title)}</h3>`}
+        <p class="instr">${esc(s.text)}</p>
+        ${s.tip ? `<div class="callout tip">${ICON_TIP}<span>${esc(s.tip)}</span></div>` : ''}
+        ${confText && !doubt ? `<p class="conf high"><i></i>${confText}${s.page && !pn ? ` · manual page ${esc(s.page)}` : ''}</p>` : doubt && s.page && !pn ? `<p class="conf">Manual page ${esc(s.page)}</p>` : ''}
+        ${pn ? `<a class="mpage" id="mpage" target="_blank" rel="noopener"><span class="conf">Loading manual page ${pn}…</span></a>` : ''}
+      </div></details>`;
 }
-// sub-step k of n: a bar, what to do now and the parts it takes, then a look at the next one
-function subHead(list, use) {
-  const u = list[sub], nx = list[sub + 1], need = u.need.filter(([id]) => !packed(id));
-  const bar = list.map((_, i) => `<i class="${i < sub ? 'd' : i === sub ? 'c' : ''}"></i>`).join('');
-  return `<div class="subbar" aria-hidden="true">${bar}<span>${sub + 1} of ${list.length}</span></div>
-    <h3 class="sub-title">${esc(u.title)}</h3>
-    ${need.length ? `<div class="need">${need.map(([id, q]) => partRow(id, q)).join('')}</div>` : ''}
-    ${toolLine(use[sub])}
-    ${nx ? `<p class="then">Then${nx.need.filter(([id]) => !packed(id)).slice(0, 3).map(([id]) => `<code>${esc(id)}</code>`).join('')}<b>${esc(nx.title)}</b></p>` : ''}`;
+// sub-step k of n, beside the read-aloud button: a bar and the count, only the count where many would not fit
+function showSubBar(list) {
+  const el = $('subbar'), n = list.length;
+  el.hidden = n < 2;
+  if (n < 2) return;
+  el.classList.toggle('many', n > 7);
+  el.innerHTML = `${list.map((_, i) => `<i class="${i < sub ? 'd' : i === sub ? 'c' : ''}"></i>`).join('')}<span>${sub + 1} of ${n}</span>`;
 }
 
 function donePanel() {
@@ -257,7 +275,7 @@ function render() {
   if (done) fillRating();
   if (!RM) { el.classList.remove('swap'); void el.offsetWidth; el.classList.add('swap'); }
   $('side-body').scrollTop = 0;
-  if (s && !done) showPage(hasManual(guide) ? pageNumber(s.page) : null);
+  if (s && !done) showFull(hasManual(guide) ? pageNumber(s.page) : null);
 
   // tabs
   const tab = done ? 'done' : cur === 0 ? 'parts' : 'build';
@@ -268,14 +286,13 @@ function render() {
   $('hud').innerHTML = done ? 'Finished' : cur === 0 ? 'Lay the parts out like this' : `${cur}<small>/ ${N}</small>`;
   $('hud2').hidden = done || cur === 0;
   const list = cur > 0 && !done ? viewer.subsOf(cur) : [], split = list.length > 1;
-  $('hud-sub').hidden = !split;
-  if (split) $('hud-sub').innerHTML = list.map((_, i) => `<i class="${i < sub ? 'd' : i === sub ? 'c' : ''}"></i>`).join('') + `<span>${sub + 1} of ${list.length}</span>`;
+  showSubBar(list);
   const nx = split ? list[sub + 1] : null;
   // buttons
   $('prev').disabled = cur === 0 && !done;
   $('next-t').textContent = done ? 'Start again' : cur === 0 ? "Everything's here" : nx ? `Done, next: ${nx.short}` : cur === N ? 'Finish' : 'Done, next step';
   $('sr-step').textContent = done ? 'All steps done' : cur === 0 ? 'Parts check'
-    : split ? `Step ${cur} of ${N}, part ${sub + 1} of ${list.length}: ${list[sub].title}` : `Step ${cur} of ${N}: ${s.title}`;
+    : split ? `Step ${cur} of ${N}, part ${sub + 1} of ${list.length}: ${list[sub].title}` : `Step ${cur} of ${N}: ${list[0]?.title || s.title}`;
   $('info').hidden = true; $('ask-out').hidden = true;
   $('z-fit').classList.remove('moved');
 
@@ -289,22 +306,74 @@ function render() {
   $('b-sizes').hidden = !viewer.hasSizes();
   markBench(s);
   if (guide.id && !done) { store.set('bw-step-' + guide.id, cur); if (cur > 0) store.set('bw-last-' + guide.id, cur); }
+  readStep();
 }
 
-// the manual page next to the step: stays open from step to step once opened
-let pageOpen = false;
-function showPage(n) {
-  const el = $('mpage');
-  if (!el) return;
+// the manual's own text and page: one tap away, and once opened they stay open from step to step
+let fullOpen = false;
+function showFull(n) {
+  const el = $('full'), a = $('mpage');
   const fill = async () => {
+    if (!a || a.dataset.filled) return;
+    a.dataset.filled = '1';
     const url = await manualPage(guide, n);
-    if ($('mpage') !== el) return; // moved on to another step meanwhile
-    const img = el.querySelector('img'), a = el.querySelector('a');
-    if (url) { img.src = url; a.href = url; } else el.querySelector('summary').textContent = `Manual page ${n} is not available`;
+    if (!a.isConnected) return; // moved on to another step meanwhile
+    if (url) { a.innerHTML = `<img alt="Manual page ${n}" src="${esc(url)}">`; a.href = url; } else a.outerHTML = `<p class="conf">Manual page ${n} is not available</p>`;
   };
-  el.addEventListener('toggle', () => { pageOpen = el.open; if (el.open) fill(); });
+  el.addEventListener('toggle', () => { fullOpen = el.open; if (el.open) fill(); });
   if (el.open) fill();
 }
+
+/* ---------- read aloud ---------- */
+const reader = createReader({ store, onChange: showReader });
+const LANG_NAME = { en: 'English', de: 'German' };
+// what is said now. again = asked for: then the warning and the step's own title come too, on every sub-step
+function speechNow(again) {
+  const lang = guideLang(guide);
+  if (done) return plainSpeech([...$('step').querySelectorAll('.step-title, .instr, .done-list li, .instr + .done-list + .muted')].map(e => e.textContent), guide, 'en');
+  const s = cur > 0 ? guide.steps[cur - 1] : null;
+  if (!s) return plainSpeech(['Check the box', $('step').querySelector('.instr')?.textContent, tools.length ? `Tools: ${tools.map(e => e.name).join(', ')}` : '', $('step').querySelector('.callout.check span')?.textContent], guide, 'en');
+  const now = nowOf(s), start = sub === 0 || again;
+  return stepSpeech(guide, { step: start ? { n: cur, title: s.title } : null, action: now.title, parts: now.need, tools: now.tools.map(e => e.name),
+    notes: now.notes, warn: start || warnAt(guide, s, now.list) === sub ? s.warn : null, doubt: start && issues.some(i => i.step === cur) }, lang);
+}
+function readStep(again = false) {
+  if (!guide || !reader.state.on || $('view-build').hidden) return reader.stop();
+  reader.say(speechNow(again), cur > 0 && !done ? guideLang(guide) : 'en');
+}
+function showReader() {
+  const { on, speaking, problem } = reader.state, b = $('b-again');
+  $('b-read').hidden = !reader.supported;
+  $('b-read').setAttribute('aria-pressed', String(on));
+  // while it reads aloud, a screen reader does not announce the same step a second time
+  $('sr-step').setAttribute('aria-live', on ? 'off' : 'polite');
+  b.hidden = !on;
+  b.querySelector('span').textContent = speaking ? 'Stop' : 'Say again';
+  b.title = speaking ? 'Stop reading (S)' : 'Say it again (S)'; b.setAttribute('aria-label', speaking ? 'Stop reading' : 'Say it again');
+  b.querySelector('.i-again').toggleAttribute('hidden', speaking); b.querySelector('.i-stop').toggleAttribute('hidden', !speaking);
+  const lang = LANG_NAME[guide ? guideLang(guide) : 'en'], el = $('read-note');
+  el.hidden = !problem;
+  el.innerHTML = problem === 'none' ? `<span>This device has no ${lang} voice. Add one in its settings, under text to speech, then try again.</span>`
+    : problem === 'online' ? `<div><span>This browser only has an online ${lang} voice. It sends the text of each step to the company that makes the voice.</span><div class="row"><button class="btn small" type="button" data-voice="yes">Use online voice</button><button class="btn small" type="button" data-voice="no">Not now</button></div></div>` : '';
+}
+$('b-read').onclick = () => { reader.turn(!reader.state.on); readStep(true); };
+$('b-again').onclick = () => (reader.state.speaking ? reader.stop() : readStep(true));
+$('read-note').onclick = e => {
+  const v = e.target.closest('[data-voice]')?.dataset.voice; if (!v) return;
+  reader.allowOnline(v === 'yes'); readStep(true); $('b-read').focus();
+};
+$('ask').addEventListener('toggle', () => { if ($('ask').open) reader.stop(); });
+$('ask').addEventListener('focusin', e => { if (e.target.id === 'ask-input') reader.stop(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) reader.stop(); });
+addEventListener('pagehide', () => reader.stop());
+document.addEventListener('click', () => { if (!$('view-build').hidden) reader.tapped(); });
+showReader();
+
+// more of the step below the edge of the panel: the text fades out there, so nobody misses a note
+const markMore = () => { const b = $('side-body'); $('side').classList.toggle('cut', b.scrollHeight - b.scrollTop - b.clientHeight > 14); };
+$('side-body').addEventListener('scroll', markMore, { passive: true });
+new ResizeObserver(markMore).observe($('side-body'));
+new ResizeObserver(markMore).observe($('step'));
 
 const boxIds = () => Object.keys(guide.parts).filter(id => inBox(guide.parts[id]));
 
@@ -403,8 +472,8 @@ const COACH = TOUCH
   ? ['Drag to turn', 'Pinch to zoom', 'Two fingers to move', 'Double-tap to centre']
   : ['Drag to turn', 'Scroll to zoom', 'Right-drag or <kbd>Shift</kbd>-drag to move', 'Double-click to centre', '<kbd>←</kbd><kbd>→</kbd> steps'];
 const HELP = TOUCH
-  ? [['Drag', 'Turn the view'], ['Pinch', 'Zoom in or out'], ['Two-finger drag', 'Move the view'], ['Double-tap', 'Turn around that point'], ['Tap a part', 'See its letter and name']]
-  : [['Drag', 'Turn the view'], ['Scroll or pinch', 'Zoom toward the pointer'], ['Right-drag, <kbd>Shift</kbd>-drag', 'Move the view'], ['Double-click', 'Turn around that point'],
+  ? [['Read aloud', 'Hear each step when it opens'], ['Drag', 'Turn the view'], ['Pinch', 'Zoom in or out'], ['Two-finger drag', 'Move the view'], ['Double-tap', 'Turn around that point'], ['Tap a part', 'See its letter and name']]
+  : [['<kbd>V</kbd>', 'Read each step aloud, on or off'], ['<kbd>S</kbd>', 'Say it again, or stop'], ['Drag', 'Turn the view'], ['Scroll or pinch', 'Zoom toward the pointer'], ['Right-drag, <kbd>Shift</kbd>-drag', 'Move the view'], ['Double-click', 'Turn around that point'],
      ['<kbd>+</kbd><kbd>−</kbd>', 'Zoom in or out'], ['<kbd>0</kbd>', "Back to the step's view"], ['<kbd>R</kbd>', 'Replay the step'], ['<kbd>P</kbd>', 'Pause or resume the animation'], ['<kbd>L</kbd>', 'Labels on or off'], ['<kbd>M</kbd>', 'Sizes from the manual on or off'], ['<kbd>←</kbd><kbd>→</kbd>', 'Previous or next step']];
 $('coach-list').innerHTML = COACH.map(t => `<li>${t}</li>`).join('');
 $('help-list').innerHTML = HELP.map(([k, v]) => `<li><span>${k}</span><span>${v}</span></li>`).join('');
@@ -430,6 +499,8 @@ addEventListener('keydown', e => {
     viewer.toggleAnimationPause();
     updatePauseButton();
   }
+  else if ((k === 'v' || k === 'V') && reader.supported) $('b-read').click();
+  else if ((k === 's' || k === 'S') && reader.state.on) $('b-again').click();
   else if (k === 'l' || k === 'L') $('b-labels').click();
   else if ((k === 'm' || k === 'M') && !$('b-sizes').hidden) $('b-sizes').click();
   else return;
@@ -470,5 +541,5 @@ $('ask-form').addEventListener('submit', async e => {
 });
 
 // the 3D view draws only while the build screen is open
-export function setBuildActive(v) { if (viewer) viewer.paused = !v; if (!v) closeDrawer(false); }
+export function setBuildActive(v) { if (viewer) viewer.paused = !v; if (!v) { closeDrawer(false); reader.stop(); } }
 export function onBuildShown() { if (!viewer) return; placeCoach(); layoutStage(); viewer.goCam(true); }

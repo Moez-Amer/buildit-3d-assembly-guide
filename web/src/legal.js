@@ -18,6 +18,7 @@ const PAGES = {
     <p><b>Our team can look at your guides and the pages you upload</b>, to find mistakes in the guides and make the app read manuals better (our legitimate interest in a working service, Art. 6(1)(f) GDPR). Only named team members can, they can only look (never change or delete), and every time one of them opens your guide or its pages it is recorded: who, which guide and when. You can ask us for that record, and you can object: write to us and we will not look at your scans. Uploaded photos may show part of your home; take them so they show only the page.</p>
     <p>We use these data only to provide Buildit to you (Art. 6(1)(b) GDPR). If you signed up before scanning is open to everyone, we send you one email when it opens. We do not sell your data and do not use it for advertising.</p>
     <p>Fonts and all other files of the website come from our own server; your browser does not contact other companies when you open Buildit.</p>
+    <p><b>Read aloud</b> uses the voices of your own device. Some browsers only have an online voice, which sends the text of each step to the company that makes the voice. We use such a voice only after you say yes; turning "Read aloud" off takes that back.</p>
     <h2>Who else handles your data</h2>
     <ul>
       <li><b>AI model provider</b> ([provider name and country]): reads the manual pages you upload and answers your questions.</li>
@@ -26,7 +27,7 @@ const PAGES = {
       <li><b>Database</b> ([provider name and country]): stores your guides and ratings; deleted with them.</li>
     </ul>
     <h2>Cookies and storage on your device</h2>
-    <p>Buildit sets one cookie, only when you sign in, to keep you signed in. It is needed for the service, so we do not ask for consent. There are no tracking or advertising cookies. Your browser also remembers a few settings (the screen size calibration and the last step you opened); these stay on your device.</p>
+    <p>Buildit sets one cookie, only when you sign in, to keep you signed in. It is needed for the service, so we do not ask for consent. There are no tracking or advertising cookies. Your browser also remembers a few settings (the screen size calibration, the last step you opened, and whether steps are read aloud); these stay on your device.</p>
     <h2>How long we keep data</h2>
     <p>Sign-in links expire after 15 minutes, sessions after 30 days. Your guides, pages, ratings and the AI model's replies for them are kept until you delete the guide or your account; then they are deleted from our server and from the database. Server logs are deleted after [number] days.</p>
     <h2>Your rights</h2>
