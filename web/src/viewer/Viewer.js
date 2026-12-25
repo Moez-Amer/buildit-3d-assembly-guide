@@ -1028,6 +1028,12 @@ export class Viewer {
     // boards that touch no other one in their working position are only laid out; and what each new board rests against
     const boxOfEnd = o => { const k = endOf(o); return new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(), new THREE.Vector3(...o.size)).applyMatrix4(new THREE.Matrix4().compose(k.P, k.Q, ONE)); };
     const up = all.filter(o => where[o.key].pose !== null).map(o => ({ o, b: boxOfEnd(o).expandByScalar(1.5) }));
+    // a finished part (a drawer, a side frame) that ends up against what already stands there joins it
+    const stood = up.filter(x => !x.o.context && !moving.includes(x.o) && x.o.kfs.some((f, n) => n > 0 && f.s < s));
+    for (const k of new Set(boards.filter(b => b.rigid && !b.whole).map(b => b.rigid))) {
+      const mine = boards.filter(b => b.rigid === k), boxes = up.filter(x => mine.some(b => b.key === x.o.key));
+      if (boxes.some(a => stood.some(x => where[x.o.key].pose === where[a.o.key].pose && x.b.intersectsBox(a.b)))) mine.forEach(b => (b.joins = true));
+    }
     for (const b of boards) {
       if (b.rigid) continue;
       const me = up.find(x => x.o.key === b.key);
@@ -1065,7 +1071,7 @@ export class Viewer {
     const objs = keys => keys.map(k => this.byKey[k]);
     // nothing to show: look at the loose boards the step takes, if there are any
     const taken = new Set((step.need || []).map(([id]) => id)), look = all.filter(o => taken.has(o.part) && where[o.key].pose === null);
-    return units.map(u => ({ moving: objs(u.boards), added: objs(u.hardware), turning: objs(u.turning), title: u.title, short: u.short, need: u.need, unseen: u.unseen, look }));
+    return units.map(u => ({ moving: objs(u.boards), added: objs(u.hardware), turning: objs(u.turning), title: u.title, short: u.short, need: u.need, unseen: u.unseen, turned: u.turned, look }));
   }
 
   /** The board a dowel or cam screw joins its own board to (guide.js pegHole), or null. */
@@ -1092,7 +1098,7 @@ export class Viewer {
   }
 
   /** Timings and labels of sub-step j of step s (the whole step when it is not split). */
-  planSub(s, j, { moving, added, turning, title = null, short = null, need = null, unseen = false, look = [] }) {
+  planSub(s, j, { moving, added, turning, title = null, short = null, need = null, unseen = false, turned = false, look = [] }) {
     moving.forEach(o => (o.sub[s] = j)); added.forEach(o => (o.sub[s] = j)); turning.forEach(o => (o.tsub = j));
     // one start time per object; a group that turns over moves as one, so its boards share one start
     const unitOf = o => { const k = o.kfs.find((f, i) => i > 0 && f.s === s); return k?.rigid ? `group ${k.rigid.key}` : o.key; };
@@ -1115,7 +1121,7 @@ export class Viewer {
       for (const o of [...moving, ...added]) {
         if (o.context) continue; // furniture from another box: the step text names it
         if (o.kind !== PANEL && seen.has(o.part)) continue; seen.add(o.part); // every board its own tag (both B boards)
-        labels.push({ o, text: o.kind === PANEL ? o.part : `${o.part} ${this.guide.parts[o.part].name.toLowerCase()}`, isNew: true });
+        labels.push({ o, text: o.kind === PANEL ? o.part : `${o.part} ${this.guide.parts[o.part].name.toLowerCase()}`, isNew: !turned || o.kind !== PANEL });
       }
       if (turning[0]) labels.push({ o: turning[0], text: turning[0].kind === 'cam_lock' ? '½ turn clockwise' : 'Turn', isNew: true });
       const hosts = new Set([...added, ...turning].map(o => o.parent));
@@ -1123,7 +1129,7 @@ export class Viewer {
     }
     const involved = new Set([...moving, ...[...added, ...turning].map(o => this.byKey[o.parent]).filter(Boolean)]);
     if (!moving.length && !added.length && !turning.length) look.forEach(o => { labels.push({ o, text: o.part }); involved.add(o); });
-    return { moving, added, turning, span, labels, involved, title, short, need, unseen, look };
+    return { moving, added, turning, span, labels, involved, title, short, need, unseen, turned, look };
   }
 
   /** Camera framing (wide, close-up, whole piece) and tag spots for sub-step j of step s, at its end. */
@@ -1314,7 +1320,7 @@ export class Viewer {
         : ((now - this.t0) / 1000) % cycle;
     this.applyState(this.cur, el);
     const pulse = 0.5 + 0.5 * Math.sin(now / 260), acc = new THREE.Color(this.colors.accent);
-    const fresh = this.finished ? new Set() : new Set([...pl.moving, ...pl.added, ...pl.turning]);
+    const fresh = this.finished ? new Set() : new Set([...(pl.turned ? [] : pl.moving), ...pl.added, ...pl.turning]); // a piece only turned over is not new
     for (const o of this.objs) {
       const glow = this.cur > 0 && fresh.has(o) ? (o.kind === PANEL ? 0.05 + 0.1 * pulse : 0.2 + 0.3 * pulse) : 0;
       const f = this.flash && this.flash.part === o.part && now < this.flash.until ? 0.55 * pulse + 0.2 : 0;

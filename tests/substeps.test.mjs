@@ -130,3 +130,18 @@ test('part names become plain plurals', () => {
   assert.equal(nounOf({ name: 'Wall fitting half (I or II)', kind: 'bracket' }, 2), 'wall fitting halves');
   assert.equal(nounOf({ name: 'Drawer bottom support bar', kind: 'other' }, 4), 'drawer bottom support bars');
 });
+
+test('a finished part that goes against the rest is put in place, not "stood up"; only a turned piece is marked as turned', () => {
+  const guide = { parts: { 1: { name: 'Drawer side', qty: 2, kind: 'panel', size_mm: [16, 100, 300] } } };
+  const of = x => splitStep(guide, { need: [] }, { names: { d: ['Drawer side', 'Drawer front'] }, boards: ['A', 'B'].map(key => ({ key, part: '1', rigid: 'd', angle: 90, down: '-y', from: '-z', ...x })) })[0];
+  assert.deepEqual([of({ joins: true }).title, of({ joins: true }).turned], ['Put the drawer in place', false]);
+  assert.deepEqual([of({}).title, of({}).turned], ['Stand the drawer up', true]);
+});
+
+test('caps on a finished drawer are pressed on before the drawer goes in', () => {
+  const guide = { parts: { 1: { name: 'Drawer side', qty: 1, kind: 'panel', size_mm: [16, 100, 300] }, c: { name: 'Cover cap', qty: 1, kind: 'cap' } } };
+  const run = joins => splitStep(guide, { need: [['c', 1]] }, { names: { d: ['Drawer side', 'Drawer front'] }, boards: [{ key: 'A', part: '1', rigid: 'd', angle: 180, down: '-y', joins }],
+    hardware: [{ key: 'h', part: 'c', parent: 'A', parentPart: '1', dir: '+x', face: '+x' }] }).map(u => (u.hardware.length ? 'cap' : 'drawer'));
+  assert.deepEqual(run(true), ['cap', 'drawer']);
+  assert.deepEqual(run(false), ['drawer', 'cap']);
+});

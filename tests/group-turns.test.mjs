@@ -53,3 +53,19 @@ test('turning the piece back onto its feet starts nothing', () => {
   const texts = [TEXTS[0], TEXTS[1], 'Turn the cabinet over and stand it on its feet.', TEXTS[3]];
   assert.equal(cabinet(texts, [turned]).groups[0].from, undefined);
 });
+
+test('a group that ends while only hardware is fitted ends at the next step, which puts it down', () => {
+  const guide = texts => normalizeGuide({
+    parts: { S: { name: 'Side', qty: 1, kind: 'panel', size_mm: [16, 500, 300] }, T: { name: 'Top', qty: 1, kind: 'panel', size_mm: [400, 16, 300] }, d: { name: 'Dowel', qty: 1, kind: 'dowel' } },
+    panels: [{ key: 'S1', part: 'S', pos: [-200, 250, 150], step: 1 }, { key: 'T1', part: 'T', pos: [0, 508, 150], step: 1 }],
+    hardware: [{ part: 'd', panel: 'S1', at: [0, 250, 0], dir: '+y', step: 2 }],
+    groups: [{ key: 'top', panels: ['T1'], until: 2, rot: [0, 0, 180] }],
+    steps: texts.map(text => ({ title: 'Step', text, need: [] })),
+  });
+  const a = 'Lay out the side and the top.', b = 'Push a dowel into the top edge of the side.';
+  const g = guide([a, b, 'Lower the top onto the side.']);
+  assert.equal(g.groups[0].until, 3);
+  assert.equal(normalizeGuide(g).groups[0].until, 3); // a stored guide stays as it is
+  assert.equal(guide([a, b, 'Check that the dowel is tight.']).groups[0].until, 2);
+  assert.equal(guide([a, `${b} Place the top on it.`, 'Lower the lid of the box.']).groups[0].until, 2);
+});

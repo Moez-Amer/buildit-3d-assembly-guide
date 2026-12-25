@@ -69,7 +69,7 @@ const some1 = noun => `${/^[aeiou]/i.test(noun) ? 'an' : 'a'} ${noun}`; // "a ca
  * Split one step. items says what happens in it, as the 3D view shows it:
  *   boards:   [{key, part, rigid?: group key, angle?: degrees turned, down?/from?: side facing the floor after/before
  *              ("-y" = standing, "-z" = on its back), slide?: side it slides in from ("+z" = front), whole?: the group is
- *              everything built so far, onto?: [board keys its pegs or holes join], piece?: number of the piece it
+ *              everything built so far, joins?: the group ends up against boards that already stand, onto?: [board keys its pegs or holes join], piece?: number of the piece it
  *              belongs to when the step builds several (two drawers), against?: [keys of the boards it touches],
  *              lone?: only laid out, touching nothing}] in the order they go on (order.js)
  *   hardware: [{key, part, parent (board key), parentPart, dir, on?: key of the fitting, fitting board or screw it
@@ -80,7 +80,8 @@ const some1 = noun => `${/^[aeiou]/i.test(noun) ? 'an' : 'a'} ${noun}`; // "a ca
  *             at the end of the step
  *   names:    {group key: part names of its boards}
  *   missing:  [[part id, n]] fittings on the step's parts list that the 3D view does not place anywhere
- * Returns the sub-steps in order: [{boards, hardware, turning (keys), title, short, need: [[id, n]], unseen}]. unseen: the
+ * Returns the sub-steps in order: [{boards, hardware, turning (keys), title, short, need: [[id, n]], unseen, turned}]. turned:
+ * what is already built is only turned, nothing in it is new. unseen: the
  * 3D view cannot show it. title is null only for a step in which the guide neither moves, fits nor turns anything (marking
  * the wall, drilling): there the manual's own words are all there is.
  */
@@ -94,11 +95,12 @@ export function splitStep(guide, step, items) {
   }
   const P = guide.parts, needAt = needRank(step);
   const listed = (step?.need || []).filter(([id, n]) => n > 0 && P[id] && inBox(P[id]));
-  if (!units.length) return [{ boards: [], hardware: [], turning: [], title: null, short: null, need: listed, unseen: false }];
+  if (!units.length) return [{ boards: [], hardware: [], turning: [], title: null, short: null, need: listed, unseen: false, turned: false }];
 
   const titles = titlesOf(guide, step, it, units);
   const out = units.map((u, i) => ({ boards: u.boards.map(b => b.key), hardware: u.hardware.map(h => h.key), turning: u.turning.map(t => t.key),
-    ...titles[i], need: needOf(P, u, needAt), unseen: u.type === 'unseen' }));
+    ...titles[i], need: needOf(P, u, needAt), unseen: u.type === 'unseen',
+    turned: u.type === 'rigid' && u.boards.every(b => !b.joins && (b.whole || b.angle >= 20)) }));
   if (out.length === 1) { out[0].need = listed.length ? listed : out[0].need; return out; }
   // parts the step asks for that no sub-step places (the board being worked on, a tool): shown with the first one; cam
   // locks that are already in, with the sub-step that turns them
@@ -163,8 +165,11 @@ function cut(guide, step, { boards, hardware, turning, where, missing }, level) 
   for (const b of plain) for (const [k, w] of Object.entries(where)) if (!pieceOf.has(k) && w.pose && w.pose === where[b.key]?.pose) pieceOf.set(k, pieceOf.get(b.key));
 
   // 4. fittings: those that go in before joining; screws that join a board of this step; the rest; cam locks turned
-  const before = [], after = [], joining = [], early = [];
+  // a cap or knob on a finished part that goes in now (a drawer) is put on first, while the part can be reached
+  const before = [], after = [], joining = [], early = [], ahead = [];
+  const goesIn = new Set(rigid.filter(b => b.joins).map(b => b.key));
   for (const r of roots) {
+    if (goesIn.has(r.h.parent) && ['cap', 'knob'].includes(kindOf(r.h.part))) { ahead.push(r); continue; }
     if (BEFORE.has(kindOf(r.h.part))) { before.push(r); continue; }
     const touches = FASTENER.has(kindOf(r.h.part)) && !r.all.some(x => x !== r.h && !['washer', 'nut', 'cap'].includes(kindOf(x.part)))
       ? [r.h.parent, ...(r.h.joins || [])].filter(k => batchOf.has(k)) : [];
@@ -173,7 +178,7 @@ function cut(guide, step, { boards, hardware, turning, where, missing }, level) 
   }
   const turns = turning.map(t => ({ h: t, all: [t], n: 1, turn: true }));
   // with no board coming in, everything on one board is done before moving on to the next one, tightening included
-  const out = [...first, ...(batches.length ? [...stations(before, 'before'), ...stations(early, 'after')] : stations([...before, ...after, ...turns], 'before'))];
+  const out = [...stations(ahead, 'before'), ...first, ...(batches.length ? [...stations(before, 'before'), ...stations(early, 'after')] : stations([...before, ...after, ...turns], 'before'))];
   if (missing.length) { const m = unseen(missing.filter(([id]) => ['dowel', 'cam_screw', 'shelf_pin'].includes(kindOf(id)))); if (m) out.push(m); }
 
   // cam locks that hold the new boards are tightened as soon as those are on; a fitting put in only now is adjusted after
@@ -465,6 +470,7 @@ function titlesOf(guide, step, items, units) {
       const way = wayIn(b.slide, (b.down || '-y') === '-y');
       let title;
       if (b.angle < 20 || b.angle == null) title = way === '+y' ? `Lower ${it} into place` : SIDE[way] ? `Slide ${it} in from the ${SIDE[way]}` : way ? `Slide ${it} into place` : `Move ${it} into place`;
+      else if (b.joins) title = `Put ${it} in place`; // how far it turns on the way is not the point
       else if (b.angle >= 150) title = `Turn ${it} over`;
       else title = { '-y': `Stand ${it} up`, '+y': `Turn ${it} upside down`, '-z': `Lay ${it} on ${its} back${s}`, '+z': `Lay ${it} on ${its} front${s}` }[b.down] || `Lay ${it} on ${its} side${s}`;
       return { title, short: title[0].toLowerCase() + title.slice(1) };

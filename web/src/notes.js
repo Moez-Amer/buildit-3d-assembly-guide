@@ -47,7 +47,7 @@ export function pieces(text) {
 // what an action line cannot say: what must not happen or must wait, which way round, sizes
 const CUES = [
   /\b(?:do not|don['’]t|never|must(?: not)?|not|cannot|avoid|only|yet|until|before|make sure|ensure|check|careful(?:ly)?|leave|later|loosely|loose|by hand|hand[- ]tight|fully|flush|equal|instead|if|when)\b/gi,
-  /\b(?:facing|faces? (?:up|down|in|out)\w*|(?:up|down|in|out|back|for)wards?|(?:facing|face|faces|side|end|holes?|edge) (?:up|down)|towards?|away from|pointing|points?|upside down|underside|upright|on (?:its|their|the) (?:back|side|front|face)s?|mirror(?:ed)?(?: images?)?|opposite|same (?:way|side|edge|direction|height|line)|in line|left|right|level|horizontal(?:ly)?|vertical(?:ly)?|(?:front|rear|back|top|bottom|long|longer|short|shorter|upper|lower|inner|outer|inside|outside|nearest|grooved|smooth|drilled|finished|unfinished|narrow|wide|open|flat|larger?|smaller?|middle|centre|center|roller|bevelled|curved) (?:edges?|ends?|faces?|sides?|holes?|corners?))\b/gi,
+  /\b(?:facing|faces? (?:up|down|in|out)\w*|(?:up|down|in|out|back|for)wards?|(?:facing|face|faces|side|end|holes?|edge) (?:up|down)|towards?|away from|pointing|points?|upside down|underside|upright|on (?:its|their|the) (?:back|side|front|face)s?|(?:at|to|toward|towards|near|against|from) the (?:back|front|rear|top|bottom|left|right|wall|middle|centre|center)|mirror(?:ed)?(?: images?)?|opposite|same (?:way|side|edge|direction|height|line)|in line|left|right|level|horizontal(?:ly)?|vertical(?:ly)?|(?:front|rear|back|top|bottom|long|longer|short|shorter|upper|lower|inner|outer|inside|outside|nearest|grooved|smooth|drilled|finished|unfinished|narrow|wide|open|flat|larger?|smaller?|middle|centre|center|roller|bevelled|curved) (?:edges?|ends?|faces?|sides?|holes?|corners?))\b/gi,
   /\b\d+(?:[.,]\d+)?\s?(?:mm|cm|kg|minutes?|hours?|degrees|°)(?!\w)/gi,
 ];
 const low = s => String(s || '').toLowerCase();
@@ -65,6 +65,8 @@ const reEsc = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const BOARD_WORD = '(?:boards?|panels?|sides?|shel(?:f|ves)|tops?|bottoms?|backs?|fronts?|rails?|doors?|dividers?|legs?|frames?|bases?|drawers?|sheets?|parts?|and|,)';
 // "Tighten 4 screws in boards 1, 2 and 4": the boards an action line names
 const boardsIn = title => [...String(title || '').matchAll(/\bboards? ((?:[\w-]+(?:, | and )?)+)/g)].flatMap(m => m[1].split(/, | and | /));
+const GOES = /^(?:now |then |carefully )?(?:turn|tilt|tip|lift|lower|insert|slide|push|place|put|stand|lay|flip|hold|engage|bring)\b/i;
+const FITTINGS = /\b(?:screws?|locks?|dowels?|bolts?|caps?|nails?|pins?|heads?|plugs?)\b/;
 /** How strongly a piece of text is about one sub-step: its fittings by number or name, then its boards, then its verb. */
 function about(piece, sub, P) {
   const t = low(piece), title = low(sub.title); let score = 0, main = true;
@@ -82,6 +84,12 @@ function about(piece, sub, P) {
   const verb = title.split(' ')[0];
   if (verb === 'tighten' && /\b(?:tighten|turn|lock|close)\b/.test(t)) score += 4;
   else if (/^(?:turn|lay|stand|flip)$/.test(verb) && /^(?:turn|lay|stand|flip|rest)\b(?!.*\b(?:screws?|locks?|bolts?|heads?)\b)/.test(t)) score += 4;
+  // a sub-step that takes no new parts and moves what is built ("Put the 2 drawers in place"): text that names that part
+  // is about it; other moving words are, unless they name something of another sub-step
+  else if (!(sub.need || []).length && /^(?:put|turn|stand|lay|slide|lower|move) (?!out\b)/.test(title) && !FITTINGS.test(t)) {
+    if (/\bdrawers?\b/.test(title) && /\bdrawers?\b/.test(t)) score = Math.max(score, 3.5);
+    else if (GOES.test(piece) && !/\([\w-]{1,8}\)/.test(piece)) score = Math.max(score, 1.9);
+  }
   else if (score && verb && t.startsWith(verb)) score += .5;
   return score;
 }

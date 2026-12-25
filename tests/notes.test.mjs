@@ -79,3 +79,14 @@ test('a warning belongs to the sub-step it names, else to the first', () => {
   assert.equal(at('The drawer runners have sharp edges.'), 1);
   assert.equal(at('Use two people.'), 0);
 });
+
+test('moving words go to the sub-step that moves a built part, and "at the back" is told', () => {
+  const parts = { c: { name: 'Cover cap', kind: 'cap' }, 5: { name: 'Drawer side', kind: 'panel' }, T: { name: 'Top', kind: 'panel' } };
+  const s = { title: 'Insert the drawers', text: 'Press the 8 cover caps into the cam locks. Lift the back rollers over the front rollers, then lower it and push it in.', tip: 'If a drawer jams, take it out.' };
+  const subs = [{ title: 'Press 8 cover caps onto the 2 boards 5', need: [['c', 8]] }, { title: 'Put the 2 drawers in place', need: [] }];
+  const [caps, drawers] = stepNotes({ parts, steps: [s] }, s, subs);
+  assert.deepEqual(caps, []);
+  assert.ok(drawers.some(n => /^Lift the back rollers/.test(n)) && drawers.some(n => /jams/.test(n)));
+  const top = { title: 'Place the top', text: 'Lower the top onto the frame, brackets at the back.' };
+  assert.deepEqual(stepNotes({ parts, steps: [top] }, top, [{ title: 'Put board T in place', need: [] }]), [[top.text]]);
+});

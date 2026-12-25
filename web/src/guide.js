@@ -388,6 +388,7 @@ export function normalizeGuide(raw) {
     };
   }).filter(gr => gr.panels.length);
   timeTurns(groups, panels, steps, parts);
+  lateTurns(groups, panels, hardware, steps);
   const holes = (Array.isArray(raw.holes) ? raw.holes : []).filter(h => panelKeys.has(str(h.panel)))
     .map(h => ({ panel: str(h.panel), face: DIRS.includes(h.face) ? h.face : '+y', at: local(str(h.panel), vec(h.at)), d: Math.max(2, num(h.d, 5)) }));
 
@@ -459,6 +460,19 @@ function timeTurns(groups, panels, steps, parts) {
     if (!Number.isFinite(first) || names(first, face)) continue;
     for (let n = first + 1; n < gr.until; n++) if (names(n, face)) { if (puts(n, face)) gr.from = n; break; }
   }
+}
+
+/* A group that ends one step early (HEMNES, 25 Dec 2026: "Push 3 dowels into the top edge of each side panel" ended the
+   group of the top board, so the top lay on the dowels' holes, and "Lower the top onto the frame" one step later showed
+   nothing). When the step it ends at only fits hardware and says nothing of moving a board, and in the next step nothing
+   arrives or moves while its text starts with putting something down or standing it up, the group ends there instead. */
+const MOVES = /^(?:now |then |carefully |gently )*(?:lower|place|tip|stand|lift|raise|put|set)\b/i;
+const MOVES_ANY = /\b(?:lower|place|tip|tilt|stand|lift|raise|put|set|turn (?:the|it)|flip|insert (?:the|both) [\w -]*(?:drawer|door|shelf|frame))\b/i;
+function lateTurns(groups, panels, hardware, steps) {
+  const shows = n => panels.some(p => p.step === n) || hardware.some(h => h.step === n || h.turn_step === n) || groups.some(g => g.until === n || g.from === n);
+  const early = [...new Set(groups.map(g => g.until))].filter(n => n < steps.length && !shows(n + 1) && MOVES.test(steps[n].text)
+    && hardware.some(h => h.step === n) && !panels.some(p => p.step === n) && !MOVES_ANY.test(`${steps[n - 1].title}. ${steps[n - 1].text}`));
+  for (const g of groups) if (early.includes(g.until)) g.until++;
 }
 
 // ---- joints: boards placed against each other, rows of hardware, cam locks found from their cam screws
