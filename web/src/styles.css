@@ -355,7 +355,6 @@ body[data-view="build"] header.top, body[data-view="build"] .foot { display: non
   .tabs button { flex: 1; min-height: 38px; padding: 0 8px }
   .bb-acts .ibtn span { display: none }
   .bb-prod h1 { font-size: 17px }
-  .bb-meta { flex-wrap: wrap; white-space: normal; row-gap: 2px }
   .bb-acts .ibtn { width: 40px; padding: 0 }
   .layout { grid-template-columns: 1fr; grid-template-rows: minmax(0, 44fr) minmax(0, 56fr); padding: 0 8px max(8px, env(safe-area-inset-bottom)); gap: 8px }
   .snum { font-size: 52px }

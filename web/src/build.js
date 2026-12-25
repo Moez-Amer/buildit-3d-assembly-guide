@@ -175,8 +175,11 @@ function stepPanel(s) {
   const conf = s.confidence === 'high' && issues.some(i => i.step === cur) ? 'medium' : s.confidence;
   const confText = guide.example ? '' : { high: 'Read clearly from the manual', medium: 'Partly guessed. Check the manual', low: 'Unclear in the scan. Check the manual' }[conf] || '';
   const doubt = confText && conf !== 'high';
+  // a warning stands where the step starts and at the sub-step it is about; on the others it waits in the fold
+  const warning = s.warn ? `<div class="callout warn">${ICON_WARN}<span>${esc(s.warn)}</span></div>` : '';
+  const warnNow = sub === 0 || warnAt(guide, s, now.list) === sub;
   return `<h2 class="step-title${now.title.length > 52 ? ' long' : ''}">${esc(now.title)}</h2>
-    ${s.warn ? `<div class="callout warn">${ICON_WARN}<span>${esc(s.warn)}</span></div>` : ''}
+    ${warnNow ? warning : ''}
     ${now.need.length ? `<div class="ptiles">${now.need.map(partTile).join('')}</div>` : ''}
     ${toolLine(now.tools)}
     ${now.notes.length ? `<ul class="notes">${now.notes.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
@@ -185,6 +188,7 @@ function stepPanel(s) {
       <div class="fold-in">
         ${now.title === s.title ? '' : `<h3>${esc(s.title)}</h3>`}
         <p class="instr">${esc(s.text)}</p>
+        ${warnNow ? '' : warning}
         ${s.tip ? `<div class="callout tip">${ICON_TIP}<span>${esc(s.tip)}</span></div>` : ''}
         ${confText && !doubt ? `<p class="conf high"><i></i>${confText}${s.page && !pn ? ` · manual page ${esc(s.page)}` : ''}</p>` : doubt && s.page && !pn ? `<p class="conf">Manual page ${esc(s.page)}</p>` : ''}
         ${pn ? `<a class="mpage" id="mpage" target="_blank" rel="noopener"><span class="conf">Loading manual page ${pn}…</span></a>` : ''}
