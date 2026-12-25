@@ -87,7 +87,7 @@ function about(piece, sub, P) {
   // a sub-step that takes no new parts and moves what is built ("Put the 2 drawers in place"): text that names that part
   // is about it; other moving words are, unless they name something of another sub-step
   else if (!(sub.need || []).length && /^(?:put|turn|stand|lay|slide|lower|move) (?!out\b)/.test(title) && !FITTINGS.test(t)) {
-    if (/\bdrawers?\b/.test(title) && /\bdrawers?\b/.test(t)) score = Math.max(score, 3.5);
+    if (/^(?:put|slide|lower|move)\b.*\bdrawers?\b/.test(title) && /\bdrawers?\b/.test(t)) score = Math.max(score, 3.5);
     else if (GOES.test(piece) && !/\([\w-]{1,8}\)/.test(piece)) score = Math.max(score, 1.9);
   }
   else if (score && verb && t.startsWith(verb)) score += .5;
