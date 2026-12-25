@@ -176,6 +176,8 @@ HTTPS is required for getUserMedia (live camera) on phones.
   first step's text does not (`timeTurns` in guide.js: the CORINTH cabinet stood upside down from step 2 instead of step 10);
   and a group lies under its final place only when it is clear of everything else on the floor at every step it lies there,
   other groups included, else beside the build (Viewer.js).
+  A group that ends while only fittings go in ends at the next step when that one shows nothing and its text puts the part
+  down (`lateTurns` in guide.js, 25 Dec 2026: HEMNES' top lay on the frame before the dowels under it went in).
   Check `merged-boards` warns when a part's shape is several thin boards (a drawer drawn as one box).
 - `npm run xcheck -- <id> [from] [to]` (dev server running): manual page next to the app's 3D view for every step,
   into server/data/xcheck/<id>/. Use it after every scan: the automatic check cannot see disagreement with the paper.
@@ -276,13 +278,29 @@ HTTPS is required for getUserMedia (live camera) on phones.
   limits from model size, `setInsets()` keeps the model clear of the stage controls, `setFinished()` for the Done view. Keys: ← → + − 0 R L.
   Part tags: one per board, placed per step on a spot the camera sees and clear of other boards (`anchorFor`); overlapping tags lift.
   Landing preview: `hideLoose` (boards still on the floor hidden unless the step works on them), `wideOnly` (whole piece every step).
-  Sub-steps (19 Dec 2026, `web/src/substeps.js`, picked from rendered mock-ups): a big step (3+ actions, or 2 with 8+ pieces) is
-  shown one action at a time, in this order: turning the piece, fittings that go in before joining (dowels, cam screws, cam locks,
-  shelf pins), the boards, every other fitting kind (a fitting with the screws that hold it, a washer with its screw), tightening the
-  cam locks. Each has its own animation, close-up, tags and parts list; its title is made in code from the guide ("Press 2 cam locks
-  into the face of board 1"), never by the AI. Panel: step title, "2 of 4" bar, the sub-step, "Then …", the manual's text; the
-  Next button names the next sub-step; ← → and Back go through sub-steps. Viewer option `split` is on for the build screen only
-  (landing, render page and xcheck show whole steps). Dowels are "Push" unless the step's words tap them in.
+  Sub-steps (25 Dec 2026, `web/src/substeps.js`, after the user test: too much happened in one step): every sub-step is one
+  action in one place. Turning the piece, then fittings board by board and kind by kind, boards one at a time in the order
+  `web/src/order.js` works out, joining screws, cam locks, caps. Limits in `LEVELS`, coarser above 10 sub-steps. Titles (60
+  characters at most) come from the guide, never from the AI; null when nothing goes in, moves or turns; `unseen` = on the
+  parts list but not placed in 3D. A finished part that joins the rest (`joins`: a drawer) is "put in place", its caps and
+  knobs go on first; `turned` = only turned, so nothing is marked as new. `web/src/viewer/trips.js` measures each way in with
+  turned boxes and mends it. Split = `subsOf(step).length > 1`. Viewer option `split` is on for the build screen only
+  (landing, render page and xcheck show whole steps). After a rule change run `npm run substeps` (counts, titles) and
+  `npm run audit3d` (also follows boards inside sub-steps), in a worktree with its WEB_PORT, else they test the main copy.
+  Step panel (25 Dec 2026, user test: too much to read): one action line, warning (at the start of the step and at the
+  sub-step it is about), part tiles, tools, then notes; the full text, tip and manual page wait in one fold (`#full`).
+  `web/src/notes.js` finds what the text says and the action line does not and gives it to its sub-step, word for word; it
+  leaves out only plain placing text, repeats and advice without a must, and nothing in a text that is not English. Read
+  aloud: `web/src/speech.js` (words, pure) and `web/src/readaloud.js` (browser voices; an online voice only after a yes,
+  `bi-read-online`). Keys V and S.
+  Finishes (25 Dec 2026, user test: "why does it not look like mine?"): optional guide field `finishes` = the colours a
+  product comes in; format, tones and which part takes which colour in `web/src/finishes.js`, grain in `web/src/grain.js`,
+  materials in `web/src/viewer/finish3d.js` (`Viewer.setFinish`), the choice "What colour is yours?" in `web/src/finish.js`
+  (localStorage `bi-finish-<id>`). Without finishes and without a choice the view is as before. A listed colour is never
+  applied by itself; only one the manual pictures (`shown`) is. Lookup: `server/finish-lookup.js` (one web search, only its
+  addresses are used), `server/safe-fetch.js` (public addresses, robots.txt, limits), `server/product-page.js` (right product
+  or none; colour names only). `FINISH_LOOKUP=1` runs it after each scan (off by default); by hand:
+  `node scripts/finishes.mjs <id> --url <page> | --search [--apply]`.
   Tools (19 Dec 2026, `web/src/tools.js`): the parts check starts with the manual's tools to tick off (guide `tools`; a tool packed
   in the box as a part, such as an Allen key, comes first with its number and replaces the "(supplied, K)" line). Every step and
   sub-step shows a "Tools" line. A step's own `tools` (the prompt asks for the manual's tool pictures per step) wins, except that
