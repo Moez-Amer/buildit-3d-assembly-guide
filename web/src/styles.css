@@ -356,7 +356,7 @@ body[data-view="build"] header.top, body[data-view="build"] .foot { display: non
   .bb-acts .ibtn span { display: none }
   .bb-prod h1 { font-size: 17px }
   .bb-acts .ibtn { width: 40px; padding: 0 }
-  .layout { grid-template-columns: 1fr; grid-template-rows: minmax(0, 44fr) minmax(0, 56fr); padding: 0 8px max(8px, env(safe-area-inset-bottom)); gap: 8px }
+  .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 44fr) minmax(0, 56fr); padding: 0 8px max(8px, env(safe-area-inset-bottom)); gap: 8px }
   .snum { font-size: 52px }
   .snum.word { font-size: 20px }
   .side-body { padding: 14px 16px 16px; gap: 12px }
