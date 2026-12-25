@@ -1,5 +1,6 @@
 // The instruction that turns manual photos into a Buildit guide.
 import { familyLines } from '../web/src/fittings.js';
+import { TONES } from '../web/src/finishes.js';
 
 export const ANALYZE_PROMPT = `These are the pages of the assembly manual for one product: photos, video frames, a PDF, or a mix. Photos may be out of order, blurry, cropped or repeated. A PDF is the cleanest source: prefer it when the same page appears in both.
 
@@ -86,6 +87,11 @@ WHOSE MANUAL, WHICH PIECE
 - "company": the company that makes or sells the piece, as printed in the manual (cover, back page, logo, small print), e.g. "IKEA", "SONGMICS". Only a name you can read; never guess it from the drawing style or the type of furniture. Not printed: null.
 - "furniture": the piece's own name and what it is, as printed, e.g. "HEMNES chest of 8 drawers", "OBG77 office chair". No product name printed: say what it is in plain words ("bookcase with 3 shelves"). Leave out the company and the article number.
 - "product" stays the short title shown to the person: the furniture name plus the article number if printed.
+
+COLOURS
+- "finishes": the colours or wood decors the manual itself says or shows for this product: printed in words ("white", "oak effect", a colour table next to the article numbers) or seen in a colour photo of the finished piece. Leave "finishes" out when there are none: a black line drawing, grey shading or white paper says nothing about colour, and never use what you know about the product from elsewhere.
+- One entry per colour: {"name":"White / oak","body":"white","top":"oak"}. "name" as printed, or in plain words for a photo. "body" = the boards; add "front" (doors and drawer fronts), "top" (top board) or "parts" ({"<part id>":...}) only where the manual shows them in another colour. Each colour is one of: ${Object.keys(TONES).join(', ')}; or {"color":"#rrggbb","grain":"oak"|"pine"|"walnut"|"fine","gloss":true} when none fits (leave "grain" out for a plain colour). For an upholstered piece "body" is the cover.
+- "shown": true on the one entry a colour photo in the manual shows. Do not copy these colours to a part's "color".
 
 Reply with ONLY this JSON, no other text:
 {"product":"name and article number if printed","company":"maker as printed, or null","furniture":"its own name and what it is","summary":"one sentence","people":1,"time_minutes":45,"tools":["Phillips screwdriver"],
