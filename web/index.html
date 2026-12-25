@@ -309,7 +309,7 @@
       </nav>
       <div class="bb-acts">
         <button class="ibtn" id="b-parts" aria-haspopup="dialog"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1"/></svg><span>All parts</span></button>
-        <button class="ibtn sq" id="b-help" popovertarget="help" aria-label="How to move the 3D view" title="How to move the 3D view"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/></svg></button>
+        <button class="ibtn sq" id="b-help" popovertarget="help" aria-label="Help: 3D view and keys" title="Help: 3D view and keys"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/></svg></button>
       </div>
     </div>
     <div class="layout">
@@ -317,7 +317,7 @@
         <span class="ruler" aria-hidden="true"></span>
         <canvas id="stage" aria-label="3D view of the furniture at the current step. Drag to turn, scroll or pinch to zoom, right-drag or two fingers to move, tap a part to identify it."></canvas>
         <div class="labels" id="labels"></div>
-        <div class="hud"><div class="hl"><p class="snum" id="hud">Parts</p><p class="subn" id="hud-sub" hidden></p></div><span class="legend" id="hud2"><i></i>New in this step</span></div>
+        <div class="hud"><p class="snum" id="hud">Parts</p><span class="legend" id="hud2"><i></i>New in this step</span></div>
         <div class="info" id="info" hidden></div>
         <div class="coach" id="hint" role="note" hidden>
           <ul class="coach-list" id="coach-list"></ul>
@@ -340,10 +340,16 @@
         <span class="ruler" aria-hidden="true"></span>
         <div class="side-body" id="side-body">
           <div class="progress" id="progress" aria-hidden="true"></div>
+          <div class="stephead" id="stephead">
+            <button class="ibtn" id="b-read" type="button" aria-pressed="false" title="Read each step aloud (V)" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/></svg><span>Read aloud</span></button>
+            <button class="ibtn" id="b-again" type="button" title="Say it again (S)" hidden><svg class="i-again" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5"/></svg><svg class="i-stop" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true" hidden><path d="M6 6h12v12H6z"/></svg><span>Say again</span></button>
+            <div class="subbar" id="subbar" hidden></div>
+          </div>
+          <div class="callout tip read-note" id="read-note" role="status" hidden></div>
           <article id="step"></article>
           <p class="sr" id="sr-step" aria-live="polite"></p>
           <details class="ask" id="ask">
-            <summary><span id="ask-h">Stuck on this step?</span><small>Ask a question</small></summary>
+            <summary><span id="ask-h">Stuck? Ask a question</span></summary>
             <p class="muted ask-signin" id="ask-signin" hidden><a href="#/signin" id="ask-signin-link">Sign in</a> to ask a question about this step.</p>
             <form id="ask-form"><input id="ask-input" aria-labelledby="ask-h" maxlength="500" placeholder="e.g. Which way does the hole face?" autocomplete="off"><button class="btn primary" type="submit" id="ask-btn">Ask</button></form>
             <div class="answer" id="ask-out" aria-live="polite" hidden></div>
@@ -353,7 +359,7 @@
       </div>
     </div>
     <div class="help" id="help" popover>
-      <p class="help-h">Moving the 3D view</p>
+      <p class="help-h">3D view and keys</p>
       <ul class="keys" id="help-list"></ul>
     </div>
   </section>
