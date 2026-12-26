@@ -189,13 +189,24 @@ app.post('/api/analyze', requireUser, (req, res, next) => {
   // every reply is kept in server/data/raw/<scan id>-<pass>.txt, so a scan that fails can be looked at without paying again
   const scanId = randomUUID().replace(/-/g, '').slice(0, 12);
   const keepRaw = (pass, text) => mkdir(RAW, { recursive: true }).then(() => writeFile(path.join(RAW, `${scanId}-${pass}.txt`), text)).catch(() => {});
+  // a reply that was cut off is paid for: kept for 14 days, also when the scan's other files are cleaned up
+  const keepCutOff = async (pass, text) => {
+    await mkdir(RAW, { recursive: true }).catch(() => {});
+    for (const f of await readdir(RAW).catch(() => [])) {
+      if (!f.startsWith('cut-off-')) continue;
+      const file = path.join(RAW, f), info = await stat(file).catch(() => null);
+      if (info && Date.now() - info.mtimeMs > 14 * 864e5) await rm(file, { force: true }).catch(() => {});
+    }
+    await writeFile(path.join(RAW, `cut-off-${scanId}-${pass}.txt`), text).catch(e => console.warn('cut-off reply not kept:', e.message));
+  };
   const ask = (pass, messages, onText) => ai.ask(messages, { onText, signal: stop.signal, onThink: () => {
       // the model reasons before it writes: show that it is alive (at most every 5 s)
       if (Date.now() - thinking > 5000) { if (!thinking) console.log(`${pass}: model is thinking`); thinking = Date.now(); if (pass === 'read') send({ type: 'progress', steps: 0, phase: 'thinking' }); }
     }, onUsage: u => {
       calls.push({ pass, ...u });
-      console.log(`${pass}: ${u.input} in, ${u.cached} cached, ${u.cacheWrite} cache write, ${u.output} out → ${u.usd == null ? 'no price' : '$' + u.usd.toFixed(4)} (${u.source})`);
-    } }).then(async text => { await keepRaw(pass, text); return text; });
+      console.log(`${pass}: ${u.input} in, ${u.cached} cached, ${u.cacheWrite} cache write, ${u.output} out${u.thinking ? ` (${u.thinking} thinking)` : ''} → ${u.usd == null ? 'no price' : '$' + u.usd.toFixed(4)} (${u.source})`);
+      if (u.limit && u.output > 0.8 * u.limit) console.warn(`${pass}: used ${Math.round(100 * u.output / u.limit)}% of the reply limit (${u.limit} tokens)`);
+    } }).then(async text => { await keepRaw(pass, text); return text; }, async e => { if (e?.partial) await keepCutOff(pass, e.partial); throw e; });
   let saved = false;
   let saveAttempted = false;
   try {

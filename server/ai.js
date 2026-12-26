@@ -25,7 +25,11 @@ function bill(model, price, u, providerUsd) {
 
 export class AiError extends Error {
   constructor(message, status, where) { super(message); this.status = status; this.where = where; }
+  /* What the model had written when its reply was cut off: paid for, so the server keeps it. */
+  cutOff(partial) { this.partial = partial; return this; }
 }
+
+const TOO_LONG = 'The guide was too long to finish. Try fewer pages at once.';
 
 /* Claude: streams text, returns the whole reply. ask(…, { maxTokens }) may lower the reply limit for one call;
    count() is the API's own token count of a request, free and not billed. */
@@ -42,8 +46,9 @@ function anthropic({ model, maxTokens, priceOverride }) {
       const u = msg.usage || {}; // input_tokens excludes the cached part; output_tokens includes thinking
       onUsage?.(bill(model, price, { input: u.input_tokens || 0, cached: u.cache_read_input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0, output: u.output_tokens || 0 }));
       if (msg.stop_reason === 'refusal') throw new AiError('The AI declined to read these photos. Try clearer photos of the manual pages.');
-      if (msg.stop_reason === 'max_tokens') throw new AiError('The guide was too long to finish. Try fewer pages at once.');
-      return msg.content.filter(b => b.type === 'text').map(b => b.text).join('');
+      const text = msg.content.filter(b => b.type === 'text').map(b => b.text).join('');
+      if (msg.stop_reason === 'max_tokens') throw new AiError(TOO_LONG).cutOff(text);
+      return text;
     },
   };
 }
@@ -52,6 +57,22 @@ function anthropic({ model, maxTokens, priceOverride }) {
 function openaiCompatible({ baseUrl, apiKey, model, maxTokens, reasoning, priceOverride }) {
   const price = priceOf(model, priceOverride);
   const openrouter = /openrouter\.ai/.test(baseUrl);
+  // the longest reply this model may write, thinking included: its own maximum (OpenRouter lists it), or less when set
+  // by hand. A fixed number for every model cut a 74-step guide off after it was paid for.
+  let limit = null;
+  const replyLimit = async () => {
+    if (limit) return limit;
+    let own = null;
+    if (openrouter) {
+      try {
+        const { data } = await (await fetch(`${baseUrl.replace(/\/$/, '')}/models`, { signal: AbortSignal.timeout(10000) })).json();
+        own = data.find(m => m.id === model)?.top_provider?.max_completion_tokens || null;
+      } catch (e) { console.warn('reply limit of the model unknown:', e.message); }
+    }
+    const max = Math.min(maxTokens || own || 64000, own || Infinity);
+    if (own || !openrouter) limit = max; // a failed look-up is tried again next time
+    return max;
+  };
   const toPart = b => {
     if (b.type === 'text') return { type: 'text', text: b.text };
     if (b.type === 'image') return { type: 'image_url', image_url: { url: `data:${b.source.media_type};base64,${b.source.data}` } };
@@ -69,8 +90,9 @@ function openaiCompatible({ baseUrl, apiKey, model, maxTokens, reasoning, priceO
       return n;
     },
     async ask(messages, { onText, onThink, onUsage, signal, maxTokens: cap } = {}) {
+      const max = await replyLimit();
       const body = {
-        model, max_tokens: Math.min(maxTokens, cap || maxTokens), stream: true, messages: messages.map(toMessage),
+        model, max_tokens: Math.min(max, cap || max), stream: true, messages: messages.map(toMessage),
         stream_options: { include_usage: true }, // token counts arrive in the last chunk
         ...(openrouter ? { usage: { include: true } } : {}), // OpenRouter adds the real price it charged
         ...(reasoning ? { reasoning_effort: reasoning } : {}),
@@ -105,10 +127,10 @@ function openaiCompatible({ baseUrl, apiKey, model, maxTokens, reasoning, priceO
       }
       if (usage) {
         const cached = usage.prompt_tokens_details?.cached_tokens || usage.cached_tokens || 0; // prompt_tokens includes them
-        onUsage?.(bill(model, price, { input: (usage.prompt_tokens || 0) - cached, cached, cacheWrite: 0, output: usage.completion_tokens || 0 }, typeof usage.cost === 'number' ? usage.cost : null));
+        onUsage?.(bill(model, price, { input: (usage.prompt_tokens || 0) - cached, cached, cacheWrite: 0, output: usage.completion_tokens || 0, thinking: usage.completion_tokens_details?.reasoning_tokens || 0, limit: body.max_tokens }, typeof usage.cost === 'number' ? usage.cost : null));
       } else onUsage?.({ model, input: 0, cached: 0, cacheWrite: 0, output: 0, usd: null, source: 'not reported' });
       if (finish === 'content_filter') throw new AiError('The AI declined to read these photos. Try clearer photos of the manual pages.');
-      if (finish === 'length') throw new AiError('The guide was too long to finish. Try fewer pages at once.');
+      if (finish === 'length') throw new AiError(TOO_LONG).cutOff(text);
       return text;
     },
   };
@@ -116,12 +138,12 @@ function openaiCompatible({ baseUrl, apiKey, model, maxTokens, reasoning, priceO
 
 /* The model that reads manuals (and repairs and compares): SCAN_* settings if complete, else Claude. */
 export function scanModel(env = process.env) {
-  const maxTokens = Number(env.SCAN_MAX_TOKENS || 64000);
+  const maxTokens = Number(env.SCAN_MAX_TOKENS) || null; // null = as much as the model can write
   // an empty SCAN_API_KEY means "not set up yet": keep using Claude
   if (env.SCAN_BASE_URL && env.SCAN_API_KEY && env.SCAN_MODEL) {
     return openaiCompatible({ baseUrl: env.SCAN_BASE_URL, apiKey: env.SCAN_API_KEY, model: env.SCAN_MODEL, maxTokens, reasoning: env.SCAN_REASONING, priceOverride: env.SCAN_PRICE });
   }
-  return env.ANTHROPIC_API_KEY ? anthropic({ model: env.CLAUDE_MODEL || 'claude-opus-5-5', maxTokens }) : null;
+  return env.ANTHROPIC_API_KEY ? anthropic({ model: env.CLAUDE_MODEL || 'claude-opus-5-5', maxTokens: maxTokens || 128000 }) : null;
 }
 
 /* The small model behind "Stuck on this step?": Claude Haiku if there is a Claude key, else the scan model. */
