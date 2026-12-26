@@ -357,9 +357,10 @@ Millimetres. World axes: x = left→right, y = up from the floor, z = back(0)→
   where the manual does not fit it).
 
 ## Models
-- Manual reading: `claude-opus-5-5` (env `CLAUDE_MODEL`) when no SCAN_* model is set. Since 20 Dec 2026 the team scans with
-  `openai/gpt-6.3-astra` through OpenRouter (`SCAN_MODEL`, `SCAN_REASONING=high`), picked after LINE 2L runs against Opus 5.5
-  and Fable 5.2 and an Astra rerun of 10 manuals (about $0.40–3 per scan).
+- Manual reading: `claude-opus-5-5` (env `CLAUDE_MODEL`) when no SCAN_* model is set. Since 26 Dec 2026 the team scans with
+  `anthropic/claude-opus-5.6` through OpenRouter (`SCAN_MODEL`, `SCAN_REASONING=high`): on LINE 2L it cost half of
+  `openai/gpt-6.3-astra` ($0.89 against $1.79) with no wrong step found, on HEMNES (52 pages) both were about equal ($2.98 and
+  $2.99). OpenRouter refuses a scan unless the credit left covers the longest possible reply (about $3.10 for HEMNES).
 - Ask box: `claude-haiku-5-5` (env `CLAUDE_ASK_MODEL`)
 - SDK: `@anthropic-ai/sdk` 0.60, `messages.stream` with base64 images. Three.js 0.160, Vite 5.
 - Other models (4 Nov 2026): `server/ai.js` wraps Claude and any OpenAI-compatible API (Kimi, OpenRouter, Qwen).
