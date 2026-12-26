@@ -5,7 +5,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
-import { makeMaterials, makeBody, makeHardware, makeTurnArrow, dirQuat, shapeQuat, fittingQuat, SELF_TURNING, dirVec, snapToFace, washerThick, HOLE_FOR } from './parts3d.js';
+import { makeMaterials, makeBody, makeHardware, makeTurnArrow, dirQuat, shapeQuat, fittingQuat, SELF_TURNING, dirVec, snapToFace, washerThick, HOLE_FOR, FOOT_PAD } from './parts3d.js';
 import { PANEL, isFamily, pegHole, pegReach, intoEdge } from '../guide.js';
 import { FAMILY_KINDS } from '../fittings.js';
 import { splitStep, FASTENER } from '../substeps.js';
@@ -72,7 +72,7 @@ export class Viewer {
     C.enableDamping = true; C.dampingFactor = 0.12; C.rotateSpeed = 0.85; C.panSpeed = 1;
     // the camera may go under the piece to see screws put in from below; the floor only draws shadows and is not
     // drawn from underneath, so it never hides anything
-    C.maxPolarAngle = PI * 0.92; C.minDistance = 0.05; C.maxDistance = 8;
+    C.maxPolarAngle = PI * 0.92; C.minDistance = 0.05; this.maxDist = C.maxDistance = 8;
     C.enableZoom = false; // our own zoom below: toward the pointer and smooth on mice and trackpads alike
     C.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
     C.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
@@ -157,7 +157,7 @@ export class Viewer {
     this.finalBox = finalBox.isEmpty() ? new THREE.Box3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(600, 800, 300)) : finalBox;
     // how far in and out the camera may go, from the size of the finished piece (metres; the scene is in mm × 0.001)
     const R = this.finalBox.getSize(new THREE.Vector3()).length() / 2000;
-    this.ctrl.minDistance = Math.max(0.02, R * 0.04); this.ctrl.maxDistance = Math.max(3, R * 9);
+    this.ctrl.minDistance = Math.max(0.02, R * 0.04); this.maxDist = this.ctrl.maxDistance = Math.max(3, R * 9);
 
     // floor layout in front of the finished piece
     const fb = this.finalBox, rowMax = Math.max(1800, (fb.max.x - fb.min.x) * 2.4);
@@ -209,7 +209,8 @@ export class Viewer {
     // standing in their place (the seat turned upside down on top of the chair base), boards not unpacked yet, and other
     // groups lying at the same time (both cabinet sides prepared lying flat). Seen from above their outlines must not
     // overlap, so a group never lies inside another or under the piece, where it cannot be reached or seen.
-    // Otherwise it goes beside the build, groups side by side.
+    // Otherwise it goes beside the build, on the free spot nearest to it: floor that an earlier group has left is used
+    // again. (Always one place further right, HEMNES' drawers ended up in a row 28 m long, out of the camera's reach.)
     const placed = new Map();
     const boxAtStep = (it, n) => {
       const sp = it.spans.find(x => x.a <= n && n < x.b);
@@ -218,7 +219,7 @@ export class Viewer {
       return it.p.step <= n ? worldBox(it) : boxAt(it, it.trayP, it.trayQ);
     };
     const inWay = (a, b) => Math.min(a.max.x, b.max.x) - Math.max(a.min.x, b.min.x) > 2 && Math.min(a.max.z, b.max.z) - Math.max(a.min.z, b.min.z) > 2;
-    let besideX = this.finalBox.max.x + 250;
+    const GAP = 250, besideX = this.finalBox.max.x + GAP;
     const placing = groups.map(gr => ({ gr, a: Math.min(...panels.flatMap(it => it.spans.filter(x => x.gr === gr).map(x => x.a))) }))
       .filter(x => Number.isFinite(x.a)).sort((x, y) => x.a - y.a || x.gr.until - y.gr.until);
     for (const { gr, a: first } of placing) {
@@ -230,25 +231,26 @@ export class Viewer {
       const rc = rb.getCenter(new THREE.Vector3());
       let to = gr.pos ? new THREE.Vector3(...gr.pos) : c;
       const at = t => rb.clone().translate(new THREE.Vector3(t.x - rc.x, -rb.min.y, t.z - rc.z));
-      // everything that is not in this pose at that step: a board of the group may still lie in another pose first
-      // (the left side prepared on its own while the carcass lies on its right side)
-      const blocking = t => {
-        const g = at(t), hit = [];
-        for (let n = first; n < gr.until; n++) for (const it of panels) {
-          if (it.spans.some(x => x.gr === gr && x.a <= n && n < x.b)) continue;
-          const b = boxAtStep(it, n); if (b && inWay(b, g)) hit.push(b);
-        }
-        return hit;
-      };
-      if (!gr.pos && blocking(to).length) {
-        const w = rb.max.x - rb.min.x;
-        for (let i = 0; i < 6; i++) {
-          to = new THREE.Vector3(besideX + w / 2, 0, c.z);
-          const hit = blocking(to);
-          if (!hit.length) break;
-          besideX = Math.max(...hit.map(b => b.max.x)) + 250; // past boards still lying there (the unpacked ones)
-        }
-        besideX += w + 250;
+      // everything that is not in this pose while the group lies there: a board of the group may still lie in another pose
+      // first (the left side prepared on its own while the carcass lies on its right side). Each place once.
+      const others = new Map();
+      for (let n = first; n < gr.until; n++) for (const it of panels) {
+        const sp = it.spans.find(x => x.a <= n && n < x.b);
+        if (sp?.gr === gr) continue;
+        const loose = !sp && n < it.p.step, id = `${it.p.key}|${sp ? sp.gr.key : loose ? 'floor' : 'place'}`;
+        if (others.has(id)) continue;
+        const b = boxAtStep(it, n); if (b) others.set(id, { b, room: loose ? 0 : GAP }); // built pieces keep their distance
+      }
+      const taken = [...others.values()];
+      if (!gr.pos && taken.some(o => inWay(o.b, at(to)))) {
+        const w = rb.max.x - rb.min.x, d = rb.max.z - rb.min.z;
+        // to the right of the build, level with it or further forward (behind it is the wall), next to what lies there
+        const xs = [besideX, ...taken.map(o => o.b.max.x + GAP)].filter(x => x >= besideX);
+        const zs = [c.z - d / 2, ...taken.map(o => o.b.max.z + GAP)].filter(z => z >= c.z - d / 2);
+        const spots = [...new Set(xs.map(Math.round))].flatMap(x => [...new Set(zs.map(Math.round))].map(z => ({ x, z, far: x + w - besideX + Math.max(0, z - (c.z - d / 2)) })));
+        spots.sort((p, q) => p.far - q.far || p.x - q.x);
+        const free = spots.find(({ x, z }) => !taken.some(({ b, room }) => Math.min(x + w, b.max.x) - Math.max(x, b.min.x) > 2 - room && Math.min(z + d, b.max.z) - Math.max(z, b.min.z) > 2 - room));
+        to = new THREE.Vector3(free.x + w / 2, 0, free.z + d / 2);
       }
       const shift = new THREE.Vector3(to.x - rc.x, -rb.min.y, to.z - rc.z);
       // the pose as one turn and shift of the finished piece (for turning the group over as one body)
@@ -442,6 +444,12 @@ export class Viewer {
         // a cover cap sits on the head of the bolt or screw in the same hole, not inside it
         const b = guide.hardware.find(x => x !== h && ['screw', 'bolt', 'allen_bolt'].includes(P[x.part].kind) && sameSpot(x));
         if (b) Pp.add(dirVec(h.dir).multiplyScalar(headHeight(P[b.part]) - sink(b)));
+      }
+      if (kind === 'foot' && !part.shape && finalOf[h.panel]) {
+        // an adjustable foot is screwed out until it stands on the floor, as far as its thread allows
+        const M = pieceM(h), down = dirVec(h.dir).transformDirection(finalOf[h.panel]).y < -0.99;
+        const gap = new THREE.Vector3().setFromMatrixPosition(M).y - FOOT_PAD;
+        if (down && gap > 0 && gap <= 0.75 * (part.len_mm || 20)) Pp.addScaledVector(dirVec(h.dir), gap);
       }
       const from = Pp.clone().add(dirVec(h.dir).multiplyScalar(kind === 'nail' ? 45 : 65 + (part.len_mm || 0) * 0.6));
       const o = this.addObj({ key: h.key, part: h.part, kind, parent: h.panel, build: withArm(h), matKey: `${h.part}|${h.step}`,
@@ -951,6 +959,11 @@ export class Viewer {
     let dir = new THREE.Vector3(0.45, 0.62, 0.85);
     if (avg.length() > 0.3 * outs.length && outs.length) { avg.normalize(); dir = avg.clone().multiplyScalar(1.1).add(new THREE.Vector3(0.3, 0.55, 0.35)); if (avg.y > 0.8) dir.add(new THREE.Vector3(0.1, 0, 0.6)); }
     if (s === 0) dir = new THREE.Vector3(0, 0.8, 0.62);
+    // what the step works on: the pieces it moves or fits, with everything they are joined to by then (the same working
+    // position, or the piece as it stands). Other assemblies on the floor stay out: framing them all aims between them
+    const poseOf = o => { let k = null; for (const f of o.kfs) if (f.s <= s) k = f; return k?.gk || 'place'; };
+    const poses = new Set([...pl.involved].map(poseOf));
+    const joined = placed.filter(o => pl.involved.has(o) || poses.has(poseOf(o.kind === PANEL ? o : this.byKey[o.parent])));
     const fbox = this.boxOf(focus.length ? focus : s > 0 && placed.length ? placed : all); // nothing new: look at what is built
     const cam = { wide: this.camFrom(s === 0 ? fbox : focus.length && pl.moving.length ? wide : fbox.union ? fbox : wide, dir, 1.05) };
     if (s > 0 && !pl.moving.length && (pl.added.length || pl.turning.length)) {
@@ -977,7 +990,7 @@ export class Viewer {
     const kfAt = o => o.kfs.find(k => k.s === s) || o.kfs[o.kfs.length - 1];
     // a back board that comes in is watched from behind; not when the whole piece turns or stands up with its back in it
     const fromBack = pl.moving.some(o => !kfAt(o).rigid && kfAt(o).P.z < this.finalBox.min.z + 10);
-    if (s > 0 && pl.moving.length) cam.wide = this.camFrom(this.boxOf(placed), new THREE.Vector3(0.75, 0.48, 0.85).add(fromBack ? new THREE.Vector3(-1.4, 0, -1.6) : new THREE.Vector3()), 1.05);
+    if (s > 0 && pl.moving.length) cam.wide = this.camFrom(this.boxOf(joined), new THREE.Vector3(0.75, 0.48, 0.85).add(fromBack ? new THREE.Vector3(-1.4, 0, -1.6) : new THREE.Vector3()), 1.05);
     // the whole piece as it stands after this step (the landing preview keeps it in view at every step)
     const standing = this.objs.filter(o => o.kind === PANEL && o.group.visible);
     cam.whole = this.camFrom(this.boxOf(standing.length ? standing : all), new THREE.Vector3(0.75, 0.5, 0.95), 1.08);
@@ -1177,6 +1190,8 @@ export class Viewer {
     const fh = Math.max(0.35, (h - I.top - I.bottom) / h), fw = Math.max(0.35, (w - I.left - I.right) / w);
     const tv = Math.tan((this.cam.fov * PI) / 360) * fh, th = Math.tan((this.cam.fov * PI) / 360) * (this.cam.aspect || 1) * fw;
     const dist = Math.max(v.r / tv, v.r / th) * 1.05;
+    // the view asked for is always in reach: held back by the limit, the camera would look at bare floor
+    this.ctrl.maxDistance = Math.max(this.maxDist, dist * 1.1); this.cam.far = Math.max(40, dist * 3); this.cam.updateProjectionMatrix();
     const P = v.target.clone().add(v.dir.clone().multiplyScalar(dist));
     this.zoomGoal = null; this.moved = false;
     if (instant || this.RM) { this.cam.position.copy(P); this.ctrl.target.copy(v.target); this.tween = null; }
