@@ -117,7 +117,7 @@ async function listGuides() {
   const own = saved.filter(g => !g.old && !g.team), old = saved.filter(g => g.old), team = saved.filter(g => g.team);
   box.closest('.home').classList.toggle('has-guides', own.length > 0);
   $('guides-h').textContent = own.length ? `Your guides (${own.length})` : 'Your guides';
-  const none = currentUser()?.canScan ? 'No guides yet. Scan a manual to make your first one.' : 'No guides yet. Once scanning opens, the guides you make are kept here.';
+  const none = currentUser()?.canScan ? 'No guides yet. Scan a manual to make your first one.' : 'No guides yet. Every finished guide is under Manuals.';
   box.innerHTML = (own.length ? own.map(item).join('') : `<p class="empty">${none}</p>`)
     + `<p class="lbl" style="margin:10px 0 0">Example</p>` + item({ id: 'example-bookcase', product: 'Bookcase 60 × 100 cm', note: 'Example guide', steps: 10 })
     + (old.length ? `<details class="old"><summary>Older test guides (${old.length})</summary><div class="guides">${old.map(item).join('')}</div></details>` : '')
@@ -135,7 +135,7 @@ $('guides').onclick = async e => {
 
 // a finished scan opens its guide, unless the user went to read something else meanwhile (then it is in the list)
 initScan({ onGuideReady: g => { if (shownView === 'home') location.hash = `#/guide/${encodeURIComponent(g.id)}`;  } });
-onUserChange(() => { $('nav-app').hidden = !currentUser() || shownView === 'home'; $('nav-home').hidden = !!currentUser() || shownView === 'landing'; });
+onUserChange(() => { $('man-more').hidden = !currentUser()?.canScan; $('nav-app').hidden = !currentUser() || shownView === 'home'; $('nav-home').hidden = !!currentUser() || shownView === 'landing'; });
 
 // keep the screen on while building
 let wake = null;
