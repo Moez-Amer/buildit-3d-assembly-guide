@@ -683,6 +683,20 @@ export class Viewer {
     this.pausedAt = 0;
     this.goCam(false);
   }
+  stepAnimation(delta) {
+    if (this.RM || this.finished || this.cur === 0) return;
+
+    const cycle = DUR + this.pl.span + 2.2;
+
+    if (!this.animationPaused) {
+      this.toggleAnimationPause();
+    }
+
+    this.pausedAt = Math.max(
+      0,
+      Math.min(this.pausedAt + delta, cycle - 0.001)
+    );
+  }
   setAnimationSpeed(speed) {
     if (!Number.isFinite(speed) || speed <= 0) return;
 
