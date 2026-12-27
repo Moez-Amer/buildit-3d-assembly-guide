@@ -1,4 +1,4 @@
-// The library ("Available manuals" on the website): guides anyone can open without an account.
+// The library ("Manuals" on the website): guides anyone can open without an account.
 // It lives in the repo, so every copy of the project has it: library/manuals.json (the list: id, title, article),
 // library/guides/<id>.json (the guides) and library/covers/<id>.jpg (a picture of each finished piece).
 // Supabase owns live guide JSON and metadata; the repo list only chooses the existing catalogue IDs.

@@ -17,7 +17,7 @@ import { api, apiJson } from './api.js';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const VIEWS = ['landing', 'signin', 'home', 'manuals', 'build', 'legal', 'msg'];
-const TITLES = { landing: 'Buildit · Flat-pack instructions in 3D', signin: 'Sign in · Buildit', home: 'My guides · Buildit', manuals: 'Available manuals · Buildit', legal: 'Buildit', msg: 'Buildit' };
+const TITLES = { landing: 'Buildit · Flat-pack instructions in 3D', signin: 'Sign in · Buildit', home: 'My guides · Buildit', manuals: 'Manuals · Buildit', legal: 'Buildit', msg: 'Buildit' };
 
 let shownView = null, cameFrom = null;
 function show(view, title) {
@@ -74,8 +74,8 @@ async function route() {
       const g = await loadGuide(id);
       if (n !== routeNo) return; // the visitor moved on while it loaded
       show('build', `${g.product} · Buildit`);
-      // back to the list it was opened from: Available manuals, My guides, or the home page
-      const [back, href] = cameFrom === 'manuals' ? ['Available manuals', '#/manuals'] : user ? ['My guides', '#/app'] : ['Home', '#/'];
+      // back to the list it was opened from: Manuals, My guides, or the home page
+      const [back, href] = cameFrom === 'manuals' ? ['Manuals', '#/manuals'] : user ? ['My guides', '#/app'] : ['Home', '#/'];
       $('build-back').setAttribute('aria-label', back); $('build-back').title = back;
       $('build-back').href = href;
       openGuide(g);

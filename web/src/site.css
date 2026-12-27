@@ -20,16 +20,14 @@ header.top { display: flex; align-items: center; justify-content: space-between;
 .menu [role=menuitem]:hover, .menu [role=menuitem]:focus-visible { background: var(--stock); outline: none; box-shadow: none }
 .menu .danger { color: var(--warn) }
 
-/* the library link: in the header on every page; "Manuals" on narrow phones */
+/* the library link: in the header on every page */
 a.navlink { display: inline-flex; align-items: center; text-decoration: none }
 .navlink[aria-current="page"] { box-shadow: inset 0 -2px 0 var(--ink); border-radius: 4px 4px 0 0 }
-.nl-short { display: none }
-@media (max-width: 480px) { .nl-long { display: none } .nl-short { display: inline } }
 .topnav .btn { white-space: nowrap }
 /* small phones, signed in: "My guides" is in the account menu too, so the header keeps one line */
 @media (max-width: 400px) { .topnav #nav-app { display: none } }
 
-/* ---------- available manuals: the library, one box-end label per manual ---------- */
+/* ---------- manuals: the library, one box-end label per manual ---------- */
 .manuals { display: flex; flex-direction: column; gap: 18px }
 .man-head { display: grid; gap: 22px 48px; align-items: end }
 @media (min-width: 960px) { .man-head { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) } }

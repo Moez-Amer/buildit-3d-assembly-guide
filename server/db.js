@@ -110,7 +110,7 @@ export function addGuide(g, owner) {
 export const guideRow = id => db.prepare('SELECT * FROM guides WHERE id = ?').get(id) ?? null;
 export const guidesOf = owner => db.prepare('SELECT id, product, steps, created FROM guides WHERE owner = ? ORDER BY created DESC').all(owner);
 export const knownGuideIds = () => new Set(db.prepare('SELECT id FROM guides').all().map(r => r.id));
-/* ---------- library ("Available manuals"): public guides anyone can open, no account needed ---------- */
+/* ---------- library ("Manuals"): public guides anyone can open, no account needed ---------- */
 export const libraryRows = () => db.prepare('SELECT id, product, title, article FROM guides WHERE public = 1').all();
 /** Puts a guide in the library (listed under title and article number) or takes it out. */
 export function setLibrary(id, on, { title = null, article = null } = {}) {

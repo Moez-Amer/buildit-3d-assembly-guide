@@ -1,0 +1,56 @@
+{
+  "id": "2e0123f5b5e7",
+  "holes": [
+    {"d":6,"at":[-99,-207.31436559141173,-77.14199718201263],"face":"-y","panel":"A1"},
+    {"d":6,"at":[99,-207.31436559141173,-77.14199718201263],"face":"-y","panel":"A1"},
+    {"d":6,"at":[-99,-207.31436559141173,120.85800281798737],"face":"-y","panel":"A1"},
+    {"d":6,"at":[99,-207.31436559141173,120.85800281798737],"face":"-y","panel":"A1"}
+  ],
+  "pages": 4,
+  "parts": {
+    "A": {"qty":1,"kind":"panel","look":"The single padded seat shell with a curved backrest, button detailing and four mounting holes underneath.","name":"Upholstered seat and backrest","color":"#a5a5a5","shape":[{"r":13,"at":[0,-187.31436559141173,21.85800281798737],"mat":null,"type":"plate","color":null,"plane":"xz","thick":40,"outline":[[-145,-212],[145,-212],[166,-209],[184,-200],[196,-185],[202,-166],[207,-130],[212,-85],[216,-40],[220,10],[222,65],[222,120],[220,151],[214,174],[201,191],[183,202],[161,209],[125,213],[65,216],[0,217],[-65,216],[-125,213],[-161,209],[-183,202],[-201,191],[-214,174],[-220,151],[-222,120],[-222,65],[-220,10],[-216,-40],[-212,-85],[-207,-130],[-202,-166],[-196,-185],[-184,-200],[-166,-209]]},{"r":16,"at":[-134,-169.31436559141173,-78.14199718201263],"mat":null,"rot":[0,0,-3],"size":[136,34,134],"type":"box","color":null},{"r":16,"at":[0,-170.31436559141173,-78.14199718201263],"mat":null,"rot":[0,0,0],"size":[142,34,134],"type":"box","color":null},{"r":16,"at":[134,-169.31436559141173,-78.14199718201263],"mat":null,"rot":[0,0,3],"size":[136,34,134],"type":"box","color":null},{"r":17,"at":[-142,-168.31436559141173,45.85800281798737],"mat":null,"rot":[0,0,-3],"size":[146,36,128],"type":"box","color":null},{"r":16,"at":[0,-170.31436559141173,45.85800281798737],"mat":null,"rot":[0,0,0],"size":[148,34,128],"type":"box","color":null},{"r":17,"at":[142,-168.31436559141173,45.85800281798737],"mat":null,"rot":[0,0,3],"size":[146,36,128],"type":"box","color":null},{"r":12,"at":[0,-169.31436559141173,21.85800281798737],"mat":null,"type":"plate","color":null,"plane":"xz","thick":34,"outline":[[-216,83],[-69,83],[-69,211],[-120,209],[-159,205],[-181,199],[-198,188],[-210,172],[-216,150],[-218,120]]},{"r":16,"at":[0,-169.31436559141173,168.85800281798737],"mat":null,"rot":[0,0,0],"size":[148,34,132],"type":"box","color":null},{"r":12,"at":[0,-169.31436559141173,21.85800281798737],"mat":null,"type":"plate","color":null,"plane":"xz","thick":34,"outline":[[69,83],[216,83],[218,120],[216,150],[210,172],[198,188],[181,199],[159,205],[120,209],[69,211]]},{"r":21,"at":[0,8.685634408588271,-184.14199718201263],"mat":null,"rot":[-10,0,0],"size":[318,392,42],"type":"box","color":null},{"r":20,"at":[-127,-101.31436559141173,-154.74199718201262],"mat":null,"rot":[-10,0,0],"size":[138,132,42],"type":"box","color":null},{"r":20,"at":[0,-101.31436559141173,-154.74199718201262],"mat":null,"rot":[-10,0,0],"size":[128,132,42],"type":"box","color":null},{"r":20,"at":[127,-101.31436559141173,-154.74199718201262],"mat":null,"rot":[-10,0,0],"size":[138,132,42],"type":"box","color":null},{"r":20,"at":[-119,18.68563440858827,-175.94199718201264],"mat":null,"rot":[-10,0,0],"size":[126,132,42],"type":"box","color":null},{"r":20,"at":[0,18.68563440858827,-175.94199718201264],"mat":null,"rot":[-10,0,0],"size":[124,132,42],"type":"box","color":null},{"r":20,"at":[119,18.68563440858827,-175.94199718201264],"mat":null,"rot":[-10,0,0],"size":[126,132,42],"type":"box","color":null},{"r":21,"at":[-108,137.68563440858827,-196.84199718201262],"mat":null,"rot":[-10,0,0],"size":[108,134,42],"type":"box","color":null},{"r":21,"at":[0,137.68563440858827,-196.84199718201262],"mat":null,"rot":[-10,0,0],"size":[116,134,42],"type":"box","color":null},{"r":21,"at":[108,137.68563440858827,-196.84199718201262],"mat":null,"rot":[-10,0,0],"size":[108,134,42],"type":"box","color":null},{"d":16,"at":[-62,-145.31436559141173,-128.14199718201263],"mat":null,"type":"sphere","color":null},{"d":16,"at":[62,-145.31436559141173,-128.14199718201263],"mat":null,"type":"sphere","color":null},{"d":16,"at":[-60,-37.31436559141173,-151.14199718201263],"mat":null,"type":"sphere","color":null},{"d":16,"at":[60,-37.31436559141173,-151.14199718201263],"mat":null,"type":"sphere","color":null},{"d":16,"at":[-56,81.68563440858827,-172.14199718201263],"mat":null,"type":"sphere","color":null},{"d":16,"at":[56,81.68563440858827,-172.14199718201263],"mat":null,"type":"sphere","color":null}],"finish":null,"size_mm":[444,414.62873118282346,477.71600563597474],"material":"fabric"},
+    "B": {"qty":1,"kind":"panel","look":"One pair of legs joined by a crossbar with a central cut-out on the side facing the feet.","name":"Upper crossing leg frame","color":null,"shape":[{"r":1,"at":[0,0,0],"mat":null,"type":"plate","color":null,"plane":"xy","thick":24,"outline":[[-296,-213],[-222,213],[222,213],[296,-213],[272,-213],[202,189],[12,189],[12,201],[-12,201],[-12,189],[-202,189],[-272,-213]]}],"finish":null,"size_mm":[592,426,24],"material":"metal"},
+    "C": {"qty":1,"kind":"panel","look":"The other pair of legs with the matching central cut-out on the seat-facing side of its crossbar.","name":"Lower crossing leg frame","color":null,"shape":[{"r":1,"at":[0,0,0],"mat":null,"type":"plate","color":null,"plane":"xy","thick":24,"outline":[[-296,-213],[-222,213],[-12,213],[-12,201],[12,201],[12,213],[222,213],[296,-213],[272,-213],[202,189],[-202,189],[-272,-213]]}],"finish":null,"size_mm":[592,426,24],"material":"metal"},
+    "D": {"qty":1,"d_mm":6,"kind":"allen_bolt","look":"The single shorter socket-head bolt for the centre of the leg frame.","name":"Short Allen bolt","color":null,"finish":null,"len_mm":20,"size_mm":null,"material":null},
+    "E": {"qty":4,"d_mm":6,"kind":"allen_bolt","look":"The four matching longer socket-head bolts for attaching the legs to the seat.","name":"Long Allen bolt","color":null,"finish":null,"len_mm":35,"size_mm":null,"material":null},
+    "F": {"qty":5,"d_mm":16,"kind":"washer","look":"A flat metal ring that fits under each bolt head.","name":"Flat washer","color":null,"finish":null,"len_mm":null,"size_mm":null,"material":null},
+    "G": {"qty":1,"d_mm":null,"kind":"other","look":"The supplied L-shaped hex key.","name":"Allen key","color":null,"shape":[{"d":4,"mat":null,"bend":4,"path":[[0,2,0],[0,22,0],[65,22,0]],"type":"tube","color":null,"square":false}],"finish":null,"len_mm":null,"size_mm":null,"material":"metal"}
+  },
+  "scene": {"wall_step":null},
+  "steps": [
+    {"tip":"Make sure the two cut-outs sit fully together. Use the single short bolt here, not one of the four longer bolts.","need":[["B",1],["C",1],["D",1],["F",1],["G",1]],"page":null,"text":"Fit the centre cut-outs of B and C together to form an X. With the feet pointing up, put one washer F onto the short bolt D. Use Allen key G to fasten the frames together through the centre of C into B.","warn":null,"title":"Join the two leg frames","tools":["G"],"confidence":"high"},
+    {"tip":"Start all four bolts before tightening any of them fully so the mounting holes stay aligned.","need":[["A",1],["E",4],["F",4]],"page":null,"text":"Turn seat shell A upside down and position the crossed leg frames on its underside with the feet pointing up. Align all four mounting holes and put one washer F on each of the four long bolts E. Use Allen key G to start each bolt by one or two turns.","warn":null,"title":"Attach the legs to the seat","tools":["G"],"confidence":"high"},
+    {"tip":"Retighten the bolts and load-bearing connections after about five weeks, then check them regularly.","need":[],"page":null,"text":"Check all the connections and use Allen key G to tighten all five bolts firmly. Turn the chair upright and place it on a flat, dry, stable surface.","warn":"Do not use the chair if any connection is loose. The maximum user weight is 110 kg. Use indoors only and never stand on the chair.","title":"Tighten the bolts and stand the chair upright","tools":["G"],"confidence":"high"}
+  ],
+  "tools": ["G"],
+  "groups": [
+    {"key":"leg_cross","rot":[0,0,180],"until":2,"panels":["B1","C1"]},
+    {"key":"upturned_chair","rot":[0,0,180],"until":3,"panels":["A1","B1","C1"]}
+  ],
+  "panels": [
+    {"key":"A1","pos":[0,633.3143655914117,253.14199718201263],"rot":[0,0,0],"into":[],"part":"A","step":2},
+    {"key":"B1","pos":[0,213,275],"rot":[0,45,0],"into":[],"part":"B","step":1},
+    {"key":"C1","pos":[0,213,275],"rot":[0,-45,0],"into":["B1"],"part":"C","step":1}
+  ],
+  "people": 1,
+  "company": "STEL 4 Style GmbH",
+  "created": "2026-12-20T00:49:50.439Z",
+  "product": "TR-92 Dining Chair",
+  "summary": "Join the two crossing leg frames, bolt them to the upholstered seat shell and tighten all five bolts.",
+  "unclear": ["The manual gives no overall chair dimensions, frame dimensions or mounting-hole spacing. The 3D geometry and hole positions are estimated from the drawings.","The exact bolt lengths, thread diameters, washer diameter and Allen key size are not printed. The model uses estimated sizes while preserving the distinction between the short and long bolts.","The exact upholstery contours, frame finish and colours are not specified. The model uses simplified upholstery and neutral materials.","The precise profile of the interlocking centre cut-outs is not dimensioned. Their shape is approximated from the assembly illustration.","The first illustration shows the centre bolt entering from underneath. The leg frames are shown inverted in the 3D guide to make that fixing accessible.","The manual does not specify assembly time or the number of people required. These values are estimates."],
+  "version": 1,
+  "hardware": [
+    {"at":[0,189,0],"dir":"-y","key":"C1-F-0","part":"F","roll":0,"step":1,"panel":"C1","turn_step":null},
+    {"at":[0,189,0],"dir":"-y","key":"C1-D-1","part":"D","roll":0,"step":1,"panel":"C1","turn_step":null},
+    {"at":[-140,189,0],"dir":"-y","key":"B1-F-2","part":"F","roll":0,"step":2,"panel":"B1","turn_step":null},
+    {"at":[-140,189,0],"dir":"-y","key":"B1-E-3","part":"E","roll":0,"step":2,"panel":"B1","turn_step":null},
+    {"at":[140,189,0],"dir":"-y","key":"B1-F-4","part":"F","roll":0,"step":2,"panel":"B1","turn_step":null},
+    {"at":[140,189,0],"dir":"-y","key":"B1-E-5","part":"E","roll":0,"step":2,"panel":"B1","turn_step":null},
+    {"at":[-140,189,0],"dir":"-y","key":"C1-F-6","part":"F","roll":0,"step":2,"panel":"C1","turn_step":null},
+    {"at":[-140,189,0],"dir":"-y","key":"C1-E-7","part":"E","roll":0,"step":2,"panel":"C1","turn_step":null},
+    {"at":[140,189,0],"dir":"-y","key":"C1-F-8","part":"F","roll":0,"step":2,"panel":"C1","turn_step":null},
+    {"at":[140,189,0],"dir":"-y","key":"C1-E-9","part":"E","roll":0,"step":2,"panel":"C1","turn_step":null}
+  ],
+  "furniture": "TR-92 dining chair",
+  "time_minutes": 10
+}

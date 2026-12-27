@@ -272,7 +272,7 @@ HTTPS is required for getUserMedia (live camera) on phones.
   screen (`web/src/styles.css` tokens + build screen, `web/src/site.css` website pages). Picked from rendered mock-ups after the owner
   rejected three calm palettes as "like other vibe-coded UI": always show rendered mock-ups, not descriptions. Direction contract in
   `.impeccable/surfaces/web-index-html.md`; rules in `DESIGN.md`. References the owner likes: usebygga.com (build-screen usability).
-- Available manuals (24 Nov 2026): `#/manuals` (`web/src/manuals.js`), linked in the header on every page, no sign-in needed.
+- Manuals (24 Nov 2026; called "Available manuals" until 27 Dec 2026, when all stored guides went in): `#/manuals` (`web/src/manuals.js`), linked in the header on every page, no sign-in needed.
   The library = guides with `public = 1` in the guides table, listed under its `title` and `article` columns. Manage it with
   `node scripts/library.mjs` (list | `add <id> --title "…" --article "…"` | `remove <id>` | `covers [id …]`, the last with
   `npm run dev` running). `/api/library` returns one card per guide (read from the guide file, cached until it changes) plus

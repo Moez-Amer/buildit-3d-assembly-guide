@@ -1,4 +1,4 @@
-// "Available manuals": the library of finished 3D guides anyone can open, no account needed (#/manuals).
+// "Manuals": the library of finished 3D guides anyone can open, no account needed (#/manuals).
 // One card per manual: a picture of the finished piece, the name and article number from the box, and the facts a
 // builder plans with (steps, time, people, parts). Search and the type filter work on the list in the page.
 import { apiJson } from './api.js';
@@ -10,11 +10,13 @@ const fold = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLow
 
 // furniture types, from words in the name; the first that matches wins
 const KINDS = [
+  ['beds', 'Beds', /\bbed\b|day-?bed/], // before cabinets and drawers: "bed frame", "day-bed with 3 drawers"
+  ['tables', 'Tables and desks', /table|desk(?! fan)/], // "desk with cabinet", "desk with 4 drawers"
+  ['sideboards', 'Sideboards and TV benches', /sideboard|\btv\b/], // before chairs: "TV bench"
   ['chairs', 'Chairs', /chair|stool|seat|bench/],
-  ['wardrobes', 'Wardrobes and cabinets', /wardrobe|cabinet|frame|cupboard/], // before drawers: "wardrobe … and 3 drawers"
-  ['drawers', 'Chests of drawers', /drawer|dresser|chest/],
+  ['wardrobes', 'Wardrobes and cabinets', /wardrobe|cabinet|cupboard/], // before drawers: "wardrobe … and 3 drawers"
+  ['drawers', 'Chests of drawers', /drawer(?! runner)|dresser|chest/],
   ['shelves', 'Shelves and racks', /shelf|shelv|bookcase|rack/],
-  ['tables', 'Tables and desks', /table|desk(?! fan)/],
   ['other', 'Other', /./],
 ];
 const kindOf = m => KINDS.find(([, , re]) => re.test(fold(m.title)))[0];

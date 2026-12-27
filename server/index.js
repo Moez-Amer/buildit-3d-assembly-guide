@@ -33,7 +33,7 @@ const RECOVERY = path.join(here, 'data', 'recovery');
 const RAW = path.join(here, 'data', 'raw');
 const VOICE = path.join(here, 'data', 'voice'); // recordings of the spoken steps, per guide
 const PAGES = path.join(here, 'data', 'pages'); // the manual each guide was made from, to show next to its steps
-// the library ("Available manuals") is in the repo, so every copy has it: library/manuals.json, guides/, covers/
+// the library ("Manuals") is in the repo, so every copy has it: library/manuals.json, guides/, covers/
 const LIB = path.join(here, '..', 'library'), COVERS = path.join(LIB, 'covers');
 const PORT = Number(process.env.PORT || 8787);
 const REPAIR = process.env.CHECK_REPAIR !== '0'; // second pass that fixes problems the automatic check finds
