@@ -79,3 +79,43 @@ test('a saved recording is played instead of the device voice; when it cannot be
   ok.r.stop(); assert.deepEqual([ok.player.paused, ok.r.state.speaking], [true, false]);
   assert.deepEqual((await run(true)).e.said, [['One.', 'Daniel']]);
 });
+
+// the list of recordings arrives after the guide opens: say() then gets a promise of the recording
+const tick = () => new Promise(r => setTimeout(r, 5));
+// said = what was heard, in order, and from which voice
+function listen() {
+  const said = [], kept = { 'bi-read': '1' };
+  const synth = { speaking: false, pending: false, cancel() {}, getVoices: () => [{ name: 'Samantha', lang: 'en-US', localService: true }],
+    speak(u) { if (u.text) { said.push(`device: ${u.text}`); u.onstart?.(); setTimeout(() => u.onend?.()); } } };
+  const player = { paused: true, pause() {}, play() { said.push(`recording: ${this.src}`); return Promise.resolve(); } };
+  const reader = createReader({ synth, Utterance: function (t) { this.text = t; }, player, locale: 'en', store: { get: k => kept[k], set: (k, v) => { kept[k] = v; } } });
+  return { reader, said };
+}
+
+test('nothing is said while the recording is still being looked up, then the recording plays', async () => {
+  const { reader, said } = listen(); let found;
+  reader.say(['Step 1.'], 'en', new Promise(r => { found = r; }));
+  await tick(); assert.deepEqual(said, []);
+  reader.tapped(); await tick(); assert.deepEqual(said, []); // a tap meanwhile does not bring the device's voice either
+  found('one.mp3'); await tick();
+  assert.deepEqual(said, ['recording: one.mp3']);
+});
+
+test('no recording, or a list that cannot be loaded: the device\'s voice says it once', async () => {
+  for (const make of [() => Promise.resolve(null), () => Promise.reject(new Error('offline')), () => null]) {
+    const { reader, said } = listen();
+    reader.say(['Step 1.'], 'en', make()); await tick();
+    assert.deepEqual(said, ['device: Step 1.']);
+  }
+});
+
+test('a step left, or reading stopped, before the recording is found stays silent', async () => {
+  const { reader, said } = listen(); let first;
+  reader.say(['Step 1.'], 'en', new Promise(r => { first = r; }));
+  reader.say(['Step 2.'], 'en', 'two.mp3');
+  first('one.mp3'); await tick();
+  assert.deepEqual(said, ['recording: two.mp3']);
+  let late; reader.say(['Step 3.'], 'en', new Promise(r => { late = r; })); reader.stop();
+  late('three.mp3'); await tick();
+  assert.deepEqual(said, ['recording: two.mp3']);
+});

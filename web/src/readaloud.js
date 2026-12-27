@@ -28,9 +28,17 @@ export function createReader({ synth = globalThis.speechSynthesis, Utterance = g
   }
 
   /** Speak a list of short texts, one after the other. Whatever was being said stops. clip: address of a recording of
-   *  these texts; if it cannot be played the device's voice says them. */
+   *  these texts, or a promise of one while it is still being looked up (nothing is said until then); if there is none
+   *  or it cannot be played, the device's voice says them. */
   function say(lines, lang = 'en', clip = null) {
     if (!supported) return;
+    if (clip && typeof clip.then === 'function') {
+      stop();
+      const me = run, go = c => { if (me === run) say(lines, lang, c || null); };
+      waiting = { lines, lang, clip };
+      clip.then(go, () => go(null));
+      return;
+    }
     if (clip && player && lines.length) return play(lines, lang, clip);
     const busy = synth.speaking || synth.pending;
     stop();

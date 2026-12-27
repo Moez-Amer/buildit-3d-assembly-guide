@@ -364,15 +364,21 @@ function speechNow(again) {
 function readStep(again = false) {
   if (!guide || !reader.state.on || $('view-build').hidden) return reader.stop();
   // a recording of exactly these words; asked for in the middle of a step, the one of the sub-step alone will do
-  const lines = speechNow(again), said = [lines, again ? speechNow(false) : null].filter(Boolean).map(clipName).find(n => clips.names.has(n));
-  reader.say(lines, cur > 0 && !done ? guideLang(guide) : 'en', said && clips.id === guide.id ? `/api/guides/${encodeURIComponent(guide.id)}/voice/${said}.mp3` : null);
+  const id = guide.id, lines = speechNow(again), names = [lines, again ? speechNow(false) : null].filter(Boolean).map(clipName);
+  const clip = () => { const said = clips.id === id && names.find(n => clips.names.has(n)); return said ? `/api/guides/${encodeURIComponent(id)}/voice/${said}.mp3` : null; };
+  // the first screen opens before the list of recordings is here: wait for it, or the device's voice reads that screen
+  reader.say(lines, cur > 0 && !done ? guideLang(guide) : 'en', clips.loading ? clips.loading.then(clip) : clip());
 }
 // the recordings saved with this guide (server/voice.js); none for most guides
-let clips = { id: null, names: new Set() };
-async function loadClips(id) {
-  clips = { id, names: new Set() };
+let clips = { id: null, names: new Set(), loading: null };
+function loadClips(id) {
+  const mine = clips = { id, names: new Set(), loading: null };
   if (id === 'example-bookcase') return;
-  try { const j = await (await api(`/api/guides/${encodeURIComponent(id)}/voice`)).json(); if (clips.id === id) clips.names = new Set(j.clips); } catch { /* the device's voice then */ }
+  const list = (async () => {
+    try { mine.names = new Set((await (await api(`/api/guides/${encodeURIComponent(id)}/voice`)).json()).clips); } catch { /* the device's voice then */ }
+  })();
+  // a server that never answers must not keep the step silent
+  mine.loading = Promise.race([list, new Promise(r => setTimeout(r, 8000))]).then(() => { mine.loading = null; });
 }
 if (import.meta.env.DEV) window.builditSpeech = () => ({ step: done ? 'done' : `${cur}.${sub + 1}`, lines: speechNow(false), name: clipName(speechNow(false)) }); // for scripts/voice.mjs
 function showReader() {
