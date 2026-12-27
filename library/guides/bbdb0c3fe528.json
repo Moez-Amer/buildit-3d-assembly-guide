@@ -81,9 +81,10 @@
   "unclear": ["The manual prints no board dimensions and covers a wide and a narrow version. The model shows the wide one, with all board sizes estimated from the drawings.","The manual prints no assembly time. The time given is an estimate from the number of steps and fixings.","Manual step 12 is split into guide steps 12 and 13, so manual steps 13 and 14 are guide steps 14 and 15.","Step 10 only draws a pencil line, so no part moves in the 3D view. The pencil marks in step 8 are not drawn either.","The wall screws and plugs are not included in the box and are not drawn in the 3D model.","The rows of shelf holes in the side panels are not drawn in the 3D model. The shelf heights shown are estimated from the drawings.","The step 10 drawing shows small circles at two corners of the back panel. Their purpose is not explained."],
   "version": 1,
   "finishes": [
-    {"url":"https://www.ikea.com/de/de/p/billy-buecherregal-weiss-00263850/","body":"white","name":"Weiss","source":"page"},
-    {"url":"https://www.ikea.com/de/de/p/billy-buecherregal-weiss-00263850/","body":"walnut","name":"Braun nussbaumnachbildung","source":"page"},
-    {"url":"https://www.ikea.com/de/de/p/billy-buecherregal-weiss-00263850/","body":"oak","name":"Eichenachbildung","source":"page"}
+    {"url":"https://www.ikea.com/de/de/p/billy-buecherregal-weiss-00263850/","body":"white","name":"White","source":"page"},
+    {"url":"https://www.ikea.com/de/de/p/billy-buecherregal-weiss-00263850/","body":{"color":"#8C6A56","grain":"walnut"},"name":"Brown walnut effect","source":"page"},
+    {"url":"https://www.ikea.com/de/de/p/billy-buecherregal-weiss-00263850/","body":{"color":"#B29985","grain":"oak"},"name":"Oak effect","source":"page"},
+    {"url":"https://www.ikea.com/de/de/p/billy-buecherregal-weiss-00263850/","body":"black_oak","name":"Black oak effect","source":"page"}
   ],
   "hardware": [
     {"at":[-382,0,-96],"dir":"-x","key":"C1-101351-0","part":"101351","roll":0,"step":1,"panel":"C1","turn_step":null},

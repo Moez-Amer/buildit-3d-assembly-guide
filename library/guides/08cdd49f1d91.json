@@ -115,6 +115,11 @@
   "summary": "A metal wardrobe with two doors, a middle wall, four shelves, two clothes rails and one wide drawer at the bottom.",
   "unclear": ["The manual prints no dimensions. All sizes in the 3D model are estimated from the drawings.","The numbers of the back panels do not agree: the parts list shows part 10 with two small holes and part 11 with one, but step 5 shows them the other way round. The guide uses the numbers and hole positions from step 5.","Steps 23 and 25 label the right door as 2. In the parts list the right door is 3 and 2 is the top panel.","Step 2: the packing blocks that are pulled out are not drawn in the 3D view, which only shows the side panels.","Step 12: the 3D view shows the drawer sides already folded upright.","Step 13: bending the metal tabs cannot be shown in 3D. The manual does not print how many side tabs there are.","Step 18: the exact movement for hooking in the wide rails is hard to read in the small drawing.","The Phillips screwdriver appears only on the tools page, not in the step drawings. It is needed for all steps with screws K10 or K11.","The manual shows no wall fixing and no colour for the product.","Leg frame (7): the parts list shows it as one ready-made piece (2x), and no step joins its legs to the crossbar. It is therefore kept as one part.","Step 23: the manual draws the doors lying flat with the front facing up and the handle screws going in from below, so the 3D view shows it that way. To reach the screws, let the handle edge of the door stick out over the edge of a table."],
   "version": 1,
+  "finishes": [
+    {"url":"https://moebel.check24.de/product/C1A43217FB1A93","body":"terracotta","name":"Terracotta","source":"page"},
+    {"url":"https://moebel.check24.de/product/C1A43217FB1A93","body":{"color":"#9BB096"},"name":"Mint green","source":"page"},
+    {"url":"https://moebel.check24.de/product/C1A43217FB1A93","body":"black","name":"Black","source":"page"}
+  ],
   "hardware": [
     {"at":[-387.5,-114,0],"dir":"-y","key":"7F-L20-0","part":"L20","roll":0,"step":1,"panel":"7F","turn_step":27},
     {"at":[387.5,-114,0],"dir":"-y","key":"7F-L20-1","part":"L20","roll":0,"step":1,"panel":"7F","turn_step":27},

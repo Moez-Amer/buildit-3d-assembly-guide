@@ -131,8 +131,9 @@
   "unclear": ["Step 33 only shows the maximum loads, so nothing moves in the 3D view.","Step 19 shows no tool, although the cam screws and the bracket screws have cross heads.","The manual does not print hole positions, except the 30 mm for the feet. All other positions are measured from the drawings and are approximate.","The exact profile of the drawer runners and the slightly slanted edge of the drawer fronts are simplified.","The screws and plugs for the wall are not included and their size is not given.","The cover lists eight article numbers: 3630132, 3670186, 3670185, 3670187, 80893001, 80892001, 80909001 and 91133001. The manual does not say how they differ.","The manual prints no assembly time. The time given is an estimate for two people, based on the number of steps and fixings."],
   "version": 1,
   "finishes": [
-    {"url":"https://jysk.de/buro/schreibtische/schreibtisch-limfjorden-60x120-4-schubladen-weiss","body":"white","name":"Weiß","source":"page"},
-    {"url":"https://jysk.de/buro/schreibtische/schreibtisch-limfjorden-60x120-4-schubladen-weiss","body":"oak","name":"Wild eiche natur","source":"page"}
+    {"url":"https://jysk.de/buro/schreibtische/schreibtisch-limfjorden-60x120-4-schubladen-weiss","body":"white","name":"White","source":"page"},
+    {"url":"https://jysk.de/buro/schreibtische/schreibtisch-limfjorden-60x120-4-schubladen-weiss","body":{"color":"#C4A47E","grain":"wild"},"name":"Warm oak","source":"page"},
+    {"url":"https://jysk.de/buro/schreibtische/schreibtisch-limfjorden-60x120-4-schubladen-weiss","body":"wild_oak","name":"Wild natural oak","source":"page"}
   ],
   "hardware": [
     {"at":[3,362.5,-235],"dir":"+y","key":"3-A-0","part":"A","roll":0,"step":1,"panel":"3","turn_step":null},

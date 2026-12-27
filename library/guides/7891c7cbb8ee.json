@@ -145,6 +145,14 @@
   "summary": "A two-door sliding wardrobe with a wide and a narrow compartment, each with a shelf and a clothes rail; the doors are built first, then the cabinet, and the doors are hung last.",
   "unclear": ["Steps 8 and 15 only move levers on the roller units. The levers are part of those units, so the 3D view cannot show this movement. The same is true of the locking part of steps 35 and 36.","In step 1 the manual stacks panel 2 on panel 1 as a work surface, with the groove of panel 1 facing down. The 3D view shows the two panels lying separately with their inside faces up.","The lower rail 914 is printed as 1313 mm long on page 13 and 1312 mm on page 24; 1312 mm is used here.","Screw 303 is printed as 6 x 10 mm on page 13 and 6.3 x 10 mm in the steps.","Wall angle o10 and screw SP15 appear only in step 34 and are not in the printed parts lists. The size of SP15 is not printed and is estimated.","The lengths of clothes rails 744 and 746 are not printed; they are estimated from the compartment widths.","The sizes of the small fittings, and the exact positions of holes without printed measurements, are estimated from the drawings.","No maker's name is printed. The assembly time is not printed either; it is an estimate for two people."],
   "version": 1,
+  "finishes": [
+    {"url":"https://www.baur.de/p/AKLBB757095569","body":"white","name":"White, white glass","parts":{"23":{"color":"#F0F1EF","gloss":true},"33":{"color":"#F0F1EF","gloss":true}},"source":"page"},
+    {"url":"https://www.baur.de/p/AKLBB757095569","body":"white","name":"White, black glass","parts":{"23":{"color":"#26282A","gloss":true},"33":{"color":"#26282A","gloss":true}},"source":"page"},
+    {"url":"https://www.baur.de/p/AKLBB757095569","body":{"color":"#A58768","grain":"wild"},"name":"Plank oak, white glass","parts":{"23":{"color":"#F0F1EF","gloss":true},"33":{"color":"#F0F1EF","gloss":true}},"source":"page"},
+    {"url":"https://www.baur.de/p/AKLBB757095569","body":{"color":"#A58768","grain":"wild"},"name":"Plank oak, grey glass","parts":{"23":{"color":"#4A4C4F","gloss":true},"33":{"color":"#4A4C4F","gloss":true}},"source":"page"},
+    {"url":"https://www.baur.de/p/AKLBB757095569","body":{"color":"#958C83"},"name":"Sahara grey, black glass","parts":{"23":{"color":"#26282A","gloss":true},"33":{"color":"#26282A","gloss":true}},"source":"page"},
+    {"url":"https://www.baur.de/p/AKLBB757095569","body":{"color":"#424446"},"name":"Graphite, black glass","parts":{"23":{"color":"#26282A","gloss":true},"33":{"color":"#26282A","gloss":true}},"source":"page"}
+  ],
   "hardware": [
     {"at":[0.5999999999999996,-920,-18.099999999999998],"dir":"-z","key":"800a-382-0","part":"382","roll":0,"step":3,"panel":"800a","turn_step":null},
     {"at":[0.5999999999999996,-763,-18.099999999999998],"dir":"-z","key":"800a-382-1","part":"382","roll":0,"step":3,"panel":"800a","turn_step":null},

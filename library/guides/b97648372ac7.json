@@ -90,8 +90,9 @@
   "unclear": ["The manual says the enclosed wall mountings must be fitted (PK-Nr. 2800), but these pages do not list or draw them. Follow the separate sheet for them.","Page 17 does not show clearly which rails the 4 brackets J go on. The model shows two on the back rail of each bed.","Page 15 lists 9 caps Z, but only 8 positions could be worked out. The ninth is not placed in the model.","Page 16 lists 3 caps Y, but only 2 positions could be worked out. The third is not placed in the model.","Cap Z is printed as 7 x 13 on page 3 and as 7 x 15 on page 15.","The 13 round connectors (681 0852) are on the fittings page, but the drawings show them already in the rails and no step shows them being put in.","The triangle-over-a-line symbol on the ladder (pages 4 and 17) is not explained in words. It probably marks the highest allowed top of the mattress.","The material of dowel D is not stated.","Board sizes are estimated from the drawings for the 90 x 200 version. The 120 x 200 version has wider end frames.","The ladder (6) is one part on purpose: pages 4 and 13 list it as 1x and no step joins its sides and rungs.","The lower screws G in M1 and M5 end inside the lower rail. This is right: they only hold the flat plate F to that rail and do not reach another board.","The screws M sit deep in the post holes and grip the groove of the bolts L, and caps W cover them later. The exact depth is not printed and is estimated."],
   "version": 1,
   "finishes": [
-    {"body":"beige","name":"Cashmere Beige","source":"manual"},
-    {"body":"light_grey","name":"Kieselgrau (pebble grey)","source":"manual"}
+    {"url":"https://www.baur.de/p/AKLBB2034215194","body":"cashmere","name":"Cashmere beige","source":"page"},
+    {"url":"https://www.baur.de/p/AKLBB2034215194","body":{"color":"#B1B0AE"},"name":"Pebble grey","source":"page"},
+    {"url":"https://www.baur.de/p/AKLBB2034215194","body":"white","name":"Chalk white","source":"page"}
   ],
   "hardware": [
     {"at":[-845,-37,12],"dir":"+z","key":"1a-A-0","part":"A","roll":0,"step":1,"panel":"1a","turn_step":null},

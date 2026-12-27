@@ -86,6 +86,13 @@
   "summary": "A slim wall-fixed cabinet, 58.5 x 17 x 168.3 cm, with five tilting compartments on plastic side frames.",
   "unclear": ["Board thicknesses are not printed; 16 mm for the main boards and 10 mm for boards 7 and 8 are estimates from the drawings.","The length and diameter of screw E are not printed and are estimated.","Cutting K1, K2 and K3 out of the plastic sets K in step 1 is described but cannot be shown in 3D; the frames appear in step 2.","The manual counts K as 5 sets; each set is shown here as one L frame and one R frame.","The fine details of the plastic frames, such as clips and ribs, are simplified.","The flaps are hung tilted open in the manual, but the 3D model shows them closed.","A wall plug is drawn on page 13 but is not in the parts list."],
   "version": 1,
+  "finishes": [
+    {"url":"https://www.baur.de/p/AKLBB323143735","body":"white","name":"White","source":"page"},
+    {"url":"https://www.baur.de/p/AKLBB323143735","body":{"color":"#3E3E3C"},"name":"Anthracite","source":"page"},
+    {"url":"https://www.baur.de/p/AKLBB323143735","body":"artisan_oak","name":"Artisan oak","source":"page"},
+    {"url":"https://www.baur.de/p/AKLBB323143735","body":"cashmere","name":"Cashmere","source":"page"},
+    {"url":"https://www.baur.de/p/AKLBB323143735","body":"sonoma_oak","name":"Oak (Sonoma look)","source":"page"}
+  ],
   "hardware": [
     {"at":[-283,-8,-7.5],"dir":"-y","key":"3-C-0","part":"C","roll":0,"step":1,"panel":"3","turn_step":null},
     {"at":[283,-8,-7.5],"dir":"-y","key":"3-C-1","part":"C","roll":0,"step":1,"panel":"3","turn_step":null},

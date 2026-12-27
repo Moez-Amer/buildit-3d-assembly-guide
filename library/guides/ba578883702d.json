@@ -77,6 +77,9 @@
   "summary": "A tall, narrow open bookcase (450 x 1947 x 400 mm) with a slide-in back, five shelves and a wall bracket.",
   "unclear": ["The manual's step numbers jump from 10 to 14. Steps 11 to 13 are not in the pages. Manual step 14 is split here into steps 11, 12 and 13, and manual step 15 is step 14.","The signs §1, §2, §4, §6 and §21 refer to a separate sheet of safety notes that is not in these pages.","Step 8 (checking the diagonals) only measures the frame, so no part moves in the 3D view.","The exact place of the screw hole in the feet (k73) is hard to see and is estimated.","The exact hole for each shelf is not printed. The heights are estimated from the drawing on page 3, and the shelves can be moved.","The positions of the wedges (l2) and of the cam and dowel holes are measured from the drawings, not printed.","The size and position of the neighbouring cabinet in step 15 are only an example. The manual shows this step for the whole range.","The feet of the neighbouring cabinet in step 15 are not drawn. It is shown at the same height as this bookcase, as if it stood on the same 10 mm feet."],
   "version": 1,
+  "finishes": [
+    {"url":"https://www.moebel.de/p/9d864898ec6dc0cf271cab59569b953e","body":"white","name":"White","source":"page"}
+  ],
   "hardware": [
     {"at":[7.5,937,-100],"dir":"+x","key":"1-r1-0","part":"r1","roll":0,"step":1,"panel":"1","turn_step":6},
     {"at":[7.5,937,122],"dir":"+x","key":"1-r1-1","part":"r1","roll":0,"step":1,"panel":"1","turn_step":6},

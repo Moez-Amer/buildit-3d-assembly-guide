@@ -148,6 +148,11 @@
   "summary": "A 155 cm wide sideboard with two double-door cupboards, three drawers in the middle and a top board raised on six round posts.",
   "unclear": ["Glue (m) is used in steps 1 and 2 but is not on the hardware page; the shopping picture suggests you must buy it.","The folding drawer frame (12) is one 879 mm strip in the box. The 3D model shows it already folded.","Page 10 labels the bottom board as 6 in the feet step; by its position it is board 5.","The wall angle on page 13 is not in the hardware list. The manual does not say how many to use or where to put them, so the one in the 3D model is only an example.","The manual does not draw how the cabinet is lifted upright between pages 10 and 11.","The exact heights of the drawer runners, hinges and drawer frames are not printed; they were estimated from the drawings.","The hinge adjustment in step 22 is described in the text but not shown as a movement in the 3D model."],
   "version": 1,
+  "finishes": [
+    {"url":"https://www.poco.de/p/megakommode-nevada-eiche-sonoma-nachbildung-b-h-t-ca-155x84x35cm-510605800","body":"sonoma_oak","name":"Sonoma oak, white drawers","parts":{"11":"white"},"source":"page"},
+    {"url":"https://www.poco.de/p/megakommode-nevada-eiche-sonoma-nachbildung-b-h-t-ca-155x84x35cm-510605800","body":"concrete","name":"Concrete, white drawers","parts":{"11":"white"},"source":"page"},
+    {"url":"https://www.poco.de/p/megakommode-nevada-eiche-sonoma-nachbildung-b-h-t-ca-155x84x35cm-510605800","body":"white","name":"White","source":"page"}
+  ],
   "hardware": [
     {"at":[0,0,7.5],"dir":"+z","key":"11a-j-0","part":"j","roll":0,"step":3,"panel":"11a","turn_step":null},
     {"at":[0,0,7.5],"dir":"+z","key":"11b-j-1","part":"j","roll":0,"step":3,"panel":"11b","turn_step":null},

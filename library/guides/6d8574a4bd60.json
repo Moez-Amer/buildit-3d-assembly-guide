@@ -73,6 +73,13 @@
   "summary": "A tall, narrow cabinet with one hinged door and six adjustable shelves, fixed to the wall at the top.",
   "unclear": ["The small picture beside step 3A shows the handle on the left, but the 3A drawing and drawing A in step 8 give a door hinged on the left with the handle on the right. This guide follows the drawings.","Only the outer size (500 x 345 x 1840 mm) and the 2.5 mm back panel are printed. The board thickness (15 mm) and the sizes of the separate boards are worked out from the drawings.","The shelf heights are read from the drawing. The shelves can be placed at other heights.","The manual does not say whether the back panel needs a hole drilled for the wall screw behind the bracket.","The wall plug (Q) goes into the wall, not into a board. The 3D view shows it directly behind the back panel, where it sits in the drilled hole, in line with the wall screw (P)."],
   "version": 1,
+  "finishes": [
+    {"url":"https://www.baur.de/p/AKLBB645000041","body":"white","name":"White","source":"page"},
+    {"url":"https://www.baur.de/p/AKLBB645000041","body":{"color":"#45484A","grain":"concrete"},"name":"Anthracite","parts":{"5":"white"},"source":"page"},
+    {"url":"https://www.baur.de/p/AKLBB645000041","body":"artisan_oak","name":"Artisan oak","parts":{"5":"white"},"source":"page"},
+    {"url":"https://www.baur.de/p/AKLBB645000041","body":"concrete","name":"Concrete","parts":{"5":"white"},"source":"page"},
+    {"url":"https://www.baur.de/p/AKLBB645000041","body":"sonoma_oak","name":"Oak (Sonoma look)","parts":{"5":"white"},"source":"page"}
+  ],
   "hardware": [
     {"at":[0,897.5,-65.5],"dir":"+y","key":"2A-C-0","part":"C","roll":0,"step":1,"panel":"2A","turn_step":null},
     {"at":[0,897.5,94.5],"dir":"+y","key":"2A-C-1","part":"C","roll":0,"step":1,"panel":"2A","turn_step":null},

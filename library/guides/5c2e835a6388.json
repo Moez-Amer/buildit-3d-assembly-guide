@@ -179,8 +179,9 @@
   "unclear": ["The manual prints no board sizes, so all board dimensions and hole positions in the 3D model are estimated from the drawings.","The three slat rails (112975) and the front bar (112977) are not on the hardware pages. Their numbers and quantities are taken from the assembly steps.","Each runner set 139505 contains four different rails (CR, CL, DR, DL). They are listed here as separate parts, three of each.","Page 28 points to a small grey piece on the underside of the end top rails, but does not explain what it is.","Several steps show screws without showing a screwdriver, so no tool is listed for those steps.","Turning the under-bed over (page 18) and turning the day-bed frame over (page 23) are given their own steps here, so step numbers differ from the manual.","The manual draws the assembly of one drawer. The drawer steps here cover all three at once."],
   "version": 1,
   "finishes": [
-    {"url":"https://www.ikea.com/de/de/p/hemnes-tagesbettgestell-3-schubladen-weiss-90349326/","body":"white","name":"Weiss","source":"page"},
-    {"url":"https://www.ikea.com/de/de/p/hemnes-tagesbettgestell-3-schubladen-weiss-90349326/","body":"grey","name":"Grau","source":"page"}
+    {"url":"https://www.ikea.com/de/de/p/hemnes-tagesbettgestell-3-schubladen-weiss-90349326/","body":"white","name":"White","parts":{"E":"pine","H":"pine","J":"pine"},"source":"page"},
+    {"url":"https://www.ikea.com/de/de/p/hemnes-tagesbettgestell-3-schubladen-weiss-90349326/","body":{"color":"#6D6D75"},"name":"Grey","parts":{"E":"pine","H":"pine","J":"pine"},"source":"page"},
+    {"url":"https://www.ikea.com/de/de/p/hemnes-tagesbettgestell-3-schubladen-weiss-90349326/","body":"grey_green","name":"Grey-green","parts":{"E":"pine","H":"pine","J":"pine"},"source":"page"}
   ],
   "hardware": [
     {"at":[0,-35,-290],"dir":"-y","key":"SB1-111401-0","part":"111401","roll":0,"step":1,"panel":"SB1","turn_step":null},

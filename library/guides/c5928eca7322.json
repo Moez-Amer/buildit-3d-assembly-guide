@@ -51,7 +51,7 @@
   "unclear": ["Step 5 only shows the maximum load, so no part moves in the 3D view.","The distance between the two bracket holes in shelf 1 is not printed, and the drawings on pages 11 and 12 differ. The position in the 3D model is estimated.","The heights of the frame rungs and the cross brace holes are not printed. They are measured from the drawings.","The manual lists a rubber mallet, but no step shows it in use. It also shows a crossed-out power tool, which probably means you should not use a power screwdriver for the assembly.","The assembly time is not printed. It is estimated from the number of screws and the wall fixing."],
   "version": 1,
   "finishes": [
-    {"url":"https://jysk.de/aufbewahrung/bucherregale-und-raumteiler/regal-astrup-6-regale-schwarz","body":"black","name":"Schwarz","source":"page"}
+    {"url":"https://jysk.de/aufbewahrung/bucherregale-und-raumteiler/regal-astrup-6-regale-schwarz","body":"black","name":"Black","parts":{"3":{"color":"#2A2A2B"},"4":{"color":"#2A2A2B"}},"source":"page"}
   ],
   "hardware": [
     {"at":[0,-6,-84.5],"dir":"-y","key":"1a-E-0","part":"E","roll":0,"step":1,"panel":"1a","turn_step":null},

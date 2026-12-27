@@ -92,6 +92,15 @@
   "summary": "Build a two-door wardrobe with a clothes rail and a shelf, level it and fix it to the wall.",
   "unclear": ["The overall size is not printed. The model assumes about 914 x 2100 x 540 mm with 2012 mm doors, based on the drawings and size tables.","Manual steps 9 and 10 are combined in guide step 9, because manual step 9 only shows how many hinges each door height needs. The manual allows 6 to 8 hinges; 6 are shown.","The clothes rail and shelf leaflets list several sizes and do not say which one is in this box. Rail 2006 (873 mm) and shelf 2147 (880 x 450 x 16 mm) are assumed from the estimated width. Their heights in the model are examples.","Handle leaflet MZ056 only shows 3-door and 4-door wardrobes. One long handle on the left door and one finger plate on the mirror door are assumed for this 2-door version, and the screw counts follow from that.","The cover shows the right door hatched, which is taken to mean a mirror.","The manual lists RE010 as one sheet. The 16 stickers counted here cover the eight corner holes on each side panel.","Guide step 13 only adjusts the doors. The model shows the hinge plate screws turning, but not the sideways and in-or-out adjustments.","The wall plug and wall screw are not included and are not drawn in the model.","The hinge cup screws (116S), mounting plates (116P) and plate screws (116T) are listed separately only so the model can show them. In the manual they are already attached to hinge 116, so do not look for them as loose parts.","The clothes rail does not touch the side panels in the model. This is intended: the manual shows it resting in the two holders (279), which are screwed to the sides. The assumed 873 mm rail is slightly shorter than the estimated inside width."],
   "version": 1,
+  "finishes": [
+    {"url":"https://www.baur.de/p/AKLBB1844839692","body":"white","name":"Alpine white","source":"page"},
+    {"url":"https://www.baur.de/p/AKLBB1844839692","body":"white","name":"Alpine white, glossy front","front":"white_gloss","source":"page"},
+    {"url":"https://www.baur.de/p/AKLBB1844839692","body":"artisan_oak","name":"Artisan oak","source":"page"},
+    {"url":"https://www.baur.de/p/AKLBB1844839692","body":"artisan_oak","name":"Artisan oak, champagne front","front":"cashmere","source":"page"},
+    {"url":"https://www.baur.de/p/AKLBB1844839692","body":{"color":"#4C4D4F"},"name":"Metallic grey","source":"page"},
+    {"url":"https://www.baur.de/p/AKLBB1844839692","body":{"color":"#4C4D4F"},"name":"Metallic grey, glossy front","front":{"color":"#505154","gloss":true},"source":"page"},
+    {"url":"https://www.baur.de/p/AKLBB1844839692","body":"cashmere","name":"Cashmere (champagne)","source":"page"}
+  ],
   "hardware": [
     {"at":[-441,0,-194],"dir":"-x","key":"BO010-18-0","part":"18","roll":0,"step":2,"panel":"BO010","turn_step":null},
     {"at":[-441,0,194],"dir":"-x","key":"BO010-18-1","part":"18","roll":0,"step":2,"panel":"BO010","turn_step":null},

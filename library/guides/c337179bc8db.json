@@ -123,6 +123,16 @@
   "summary": "A desk top on one leg panel that rests on a low cabinet with a drawer, a door and an open shelf, built here as layout A (L-shape, desk on the left).",
   "unclear": ["The manual shows four layouts. This guide covers layout A only. B is its mirror image (pages 7, 9, 11 and 18-23). C is the straight desk with the cabinet on the right (pages 24-25 replace 14, 16 and 17). D is the straight desk with the cabinet on the left (pages 26-27).","Choose the layout before you start: the drilled holes, hinge side and board positions differ.","Most board sizes are not printed. They are estimated from the drawings and the printed distances.","The manual prints no assembly time. The time given is a rough estimate for two people.","Page 5, steps 1 to 3 are combined in guide step 5. The 3D view shows the hinge plates only when the door is hung in step 22.","The drilling in steps 17 and 22 is not shown as a movement in the 3D view.","Page 13 lists 10 cam caps (AK3) for 12 cabinet cam locks. Which 2 stay uncovered is hard to read; the two upper ones on the right side are assumed.","Layout A uses 16 of the 18 plugs (AK2), so 2 are left over.","The exact position and direction of the door stop (WI3) are partly estimated from the small detail on page 14.","Page 21 labels the angle bracket WI3, but the hardware list and page 15 call it WI8."],
   "version": 1,
+  "finishes": [
+    {"url":"https://www.baur.de/p/AKLBB437282721","body":"white","name":"White","source":"page"},
+    {"url":"https://www.baur.de/p/AKLBB437282721","body":"sonoma_oak","name":"Oak (Sonoma look)","source":"page"},
+    {"url":"https://www.baur.de/p/AKLBB437282721","body":"black","name":"Black","source":"page"},
+    {"top":"artisan_oak","url":"https://www.baur.de/p/AKLBB437282721","body":"white","name":"Artisan oak and white","front":"artisan_oak","parts":{"2":"artisan_oak","3":"artisan_oak"},"source":"page"},
+    {"top":"black","url":"https://www.baur.de/p/AKLBB437282721","body":"artisan_oak","name":"Artisan oak and black","front":"black","parts":{"2":"black","3":"black"},"source":"page"},
+    {"top":"concrete","url":"https://www.baur.de/p/AKLBB437282721","body":"white","name":"Concrete and white","front":"concrete","parts":{"2":"concrete","3":"concrete"},"source":"page"},
+    {"top":"black","url":"https://www.baur.de/p/AKLBB437282721","body":"white","name":"Black and white","front":"black","parts":{"2":"black","3":"black"},"source":"page"},
+    {"top":{"color":"#B39E82","grain":"wild"},"url":"https://www.baur.de/p/AKLBB437282721","body":{"color":"#45484A","grain":"concrete"},"name":"Viking oak and anthracite","front":{"color":"#B39E82","grain":"wild"},"parts":{"2":{"color":"#B39E82","grain":"wild"},"3":{"color":"#B39E82","grain":"wild"}},"source":"page"}
+  ],
   "hardware": [
     {"at":[0,32.5,7.5],"dir":"+z","key":"12-GR18-0","part":"GR18","roll":0,"step":4,"panel":"12","turn_step":null},
     {"at":[-48,32.5,-7.5],"dir":"-z","key":"12-SR1-1","part":"SR1","roll":0,"step":4,"panel":"12","turn_step":null},

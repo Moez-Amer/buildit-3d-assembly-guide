@@ -122,6 +122,10 @@
   "summary": "A 2700 mm wide, 2250 mm high wardrobe with three bays, six hinged doors, three shelves, three clothes rails and a frame on top, fixed to the wall.",
   "unclear": ["Step 24 only adjusts the hinges, so no part moves into place in the 3D view.","The detail circles in steps 8 and 10 label the back panel 15. The parts list has no part 15, so it is taken to be back panel 14.","Step 5 shows x3 for doors 8a/8b and x3 for 8c/8d, and the parts table lists 3 of 8ad and 3 of 8bc. The exploded view and steps 21 and 22 show two 8a, two 8b, one 8c and one 8d, which is used here.","In step 21 the main drawing shows six screws beside each handle, but the detail and the hardware count give five per handle (15 in total).","Doors 8c and 8d are drawn with two extra small holes near one corner. The manual does not say what they are for.","The exact positions of the pre-drilled holes and the screws in the top frame are not printed. They are estimated from the drawings.","The sizes of the feet, connector pins, clips, rail holders, wall brackets and the clothes rail's cross-section are not printed and are estimated."],
   "version": 1,
+  "finishes": [
+    {"url":"https://www.xxxlutz.de/p/mid-you-drehtuerenschrank-270-225-52-cm-in-kaschmir-6-tuer_en-002522027824","body":"cashmere","name":"Cashmere","source":"page"},
+    {"url":"https://www.discounto.de/Angebot/Kleiderschrank-graphit-270-cm-Kleiderschrank-6-tuerig-KEVO-10102689/","body":{"color":"#424446"},"name":"Graphite","source":"page"}
+  ],
   "hardware": [
     {"at":[415,8,-184.5],"dir":"+y","key":"1a-ZM1A-0","part":"ZM1A","roll":180,"step":1,"panel":"1a","turn_step":7},
     {"at":[415,8,225.5],"dir":"+y","key":"1a-ZM1A-1","part":"ZM1A","roll":180,"step":1,"panel":"1a","turn_step":7},

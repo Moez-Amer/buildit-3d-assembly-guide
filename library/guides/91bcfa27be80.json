@@ -124,6 +124,11 @@
   "summary": "A wall-hung cabinet with one wide double drawer, two doors and four shelves, built lying on its side and then hung on two wall plates.",
   "unclear": ["The manual does not print the cabinet or board sizes. They are estimated from the drawings, the 106.0 cm wall plate distance and the printed hardware sizes.","The hanging height is not given. The model shows the cabinet 300 mm above the floor as an example.","The assembly time is an estimate. The manual prints only the 30-minute glue drying time.","Wall screws and plugs are not included, so they are not drawn.","The adjusting screws are part of the hanging brackets, not separate parts. They are drawn separately only to show the levelling step.","The turning direction of the upper adjusting screw is not stated because the drawing is hard to read.","The screws in the hanging brackets and corner blocks go in at an angle in the manual, but are drawn straight in the model.","The hinges and hinge plates come with their screws fitted, so these screws are not listed or drawn separately.","The footers on pages 14 and 16 show another number (320 22 46), and page 14 says Mehrzweckschrank 1397. The drawings match the rest of this manual."],
   "version": 1,
+  "finishes": [
+    {"top":{"color":"#B9925E","grain":"oak"},"url":"https://www.baur.de/p/AKLBB1730655963","body":{"color":"#424446"},"name":"Graphite, Navarra oak top","parts":{"D":{"color":"#B9925E","grain":"oak"}},"source":"page"},
+    {"top":{"color":"#B9925E","grain":"oak"},"url":"https://www.baur.de/p/AKLBB1730655963","body":{"color":"#8B9584"},"name":"Taupe green, Navarra oak top","parts":{"D":{"color":"#B9925E","grain":"oak"}},"source":"page"},
+    {"top":{"color":"#B9925E","grain":"oak"},"url":"https://www.baur.de/p/AKLBB1730655963","body":{"color":"#D0CAC5"},"name":"Cashmere, Navarra oak top","parts":{"D":{"color":"#B9925E","grain":"oak"}},"source":"page"}
+  ],
   "hardware": [
     {"at":[-508,-8,-37],"dir":"-y","key":"A1-6030-0","part":"6030","roll":180,"step":3,"panel":"A1","turn_step":8},
     {"at":[-508,-8,59],"dir":"-y","key":"A1-6030-1","part":"6030","roll":180,"step":3,"panel":"A1","turn_step":8},

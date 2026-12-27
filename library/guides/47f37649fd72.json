@@ -110,8 +110,8 @@
   "unclear": ["The manual prints no dimensions. All board, frame and fixing sizes are estimated from the proportions of the drawings.","The frame parts, table top, legs and leaf have no printed labels, so the letters used here are our own.","The legs may come in left and right versions, because the bolt hole must face the clamp in each corner. The manual does not say, so the guide counts them as 4 of one part.","The manual does not draw turning the table onto its legs. It is upside down in step 17 and standing on page 24, so this is included in step 20.","The 3D model shows the table closed. The pulled-out end and the leaf in its extended position (steps 20 to 22, manual pages 24 to 28) are described in the text only.","The exact resting position of the stored leaf under the table top is worked out from the small drawing on page 28.","Page 22 shows the two leaf fittings with the numbers 10120191 and 10120183, while the hardware page prints 155866 / 10123038 and 155868 / 10122991. The shapes match, so they are treated as the same fittings."],
   "version": 1,
   "finishes": [
-    {"url":"https://www.ikea.com/de/de/p/vihals-ausziehtisch-weiss-20589777/","body":"white","name":"Weiss","source":"page"},
-    {"url":"https://www.ikea.com/de/de/p/vihals-ausziehtisch-weiss-20589777/","body":"green","name":"Gruen","source":"page"}
+    {"url":"https://www.ikea.com/de/de/p/vihals-ausziehtisch-weiss-20589777/","body":"white","name":"White","parts":{"B":"white","C":"white","D":"white","J":"white"},"source":"page"},
+    {"url":"https://www.ikea.com/de/de/p/vihals-ausziehtisch-weiss-20589777/","body":{"color":"#929B84"},"name":"Green","parts":{"B":{"color":"#929B84"},"C":{"color":"#929B84"},"D":{"color":"#929B84"},"J":{"color":"#929B84"}},"source":"page"}
   ],
   "hardware": [
     {"at":[95,0,0],"dir":"+z","key":"B1-155869-0","part":"155869","roll":0,"step":1,"panel":"B1","turn_step":null},

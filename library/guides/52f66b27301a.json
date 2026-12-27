@@ -127,6 +127,9 @@
   "summary": "A wall-hung bathroom mirror cabinet with three doors, six shelves, an LED lamp and a socket/switch box.",
   "unclear": ["Screw 30 is printed as 3.1x13 in the parts list but as 4.0x15 in step 7. The 3D model uses 3.1x13.","The parts list gives 30 nails (29), but the step 7 drawing seems to show 26 (13 along the top and 13 along the bottom). The model places 26.","The wooden pegs in boards 3, 4, 5 and 6 are drawn as already fitted and are not in the parts list, so they are not shown as separate parts.","The overall sizes are not printed. They were worked out from the printed distances and the drawings (about 700 x 708 x 160 mm).","The distance between the two wall hooks is not printed. Measure it on the cabinet.","The wedge screws (28) are drawn going in at an angle. The model shows them straight into the side panels.","The shelf material is not stated.","The final adjustments to the hangers (step 10) and the door hinges (step 11) are described in the text but not animated.","The page with steps 3 and 4 is printed 04/16, while the other numbered pages say /15."],
   "version": 1,
+  "finishes": [
+    {"url":"https://www.baur.de/p/AKLBB425601645","body":"white_gloss","name":"White, glossy","parts":{"10":{"color":"#C3CED3","gloss":true},"11":{"color":"#C3CED3","gloss":true},"12":{"color":"#C3CED3","gloss":true}},"source":"page"}
+  ],
   "hardware": [
     {"at":[8,345,11],"dir":"+x","key":"2-18-0","part":"18","roll":0,"step":1,"panel":"2","turn_step":null},
     {"at":[8,-336,11],"dir":"+x","key":"2-18-1","part":"18","roll":0,"step":1,"panel":"2","turn_step":null},

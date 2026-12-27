@@ -104,6 +104,12 @@
   "summary": "A tall open wardrobe frame that folds out from one hinged pack, stands on four adjustable feet and must be fixed to the wall.",
   "unclear": ["The manual prints no overall sizes. The model uses about 1000 x 580 x 2360 mm, estimated from the drawings. Your frame may be another width or height.","The assembly time is an estimate. The manual does not print one.","Boards have no printed labels, so the letters A to G are our own.","The two sides and the back come as one hinged, folded pack. The 3D view shows them arriving one after another instead of unfolding.","Step 2 (peeling off the paper bands) has no movement in the 3D view, because the bands are packaging and are not modelled.","The adjusting wheels and peg flaps are listed separately only so their movement can be shown. They are already attached to the feet and corner blocks.","The rows of small holes in the side panels are not all drawn in the 3D model.","The manual lists a flat-head screwdriver, but no step clearly shows it in use.","The type and length of the wall screws are not given. They depend on your wall.","For joining two frames, the manual labels hole 5 near the top. The exact hole for the lower bolt is not labelled, so its height is estimated.","Step 5: the manual draws the frame standing upright here, so it is not turned over in the 3D view. The adjusting wheels are already in the feet. Turn them all the way in by hand before you push the feet into the sides. You do not need to reach under the frame.","Step 2: the manual only shows the two paper bands being peeled off. No furniture part moves, so the 3D view stays the same."],
   "version": 1,
+  "finishes": [
+    {"url":"https://www.ikea.com/de/de/p/pax-korpus-kleiderschrank-weiss-70458203/","body":"white","name":"White","source":"page"},
+    {"url":"https://www.ikea.com/de/de/p/pax-korpus-kleiderschrank-weiss-70458203/","body":"light_oak","name":"White stained oak effect","source":"page"},
+    {"url":"https://www.ikea.com/de/de/p/pax-korpus-kleiderschrank-weiss-70458203/","body":"grey_beige","name":"Grey-beige","source":"page"},
+    {"url":"https://www.ikea.com/de/de/p/pax-korpus-kleiderschrank-weiss-70458203/","body":{"color":"#504D4B"},"name":"Dark grey","source":"page"}
+  ],
   "hardware": [
     {"at":[1.0615528128088307,-30,0],"dir":"-y","key":"F1-wheel-0","part":"wheel","roll":0,"step":5,"panel":"F1","turn_step":16},
     {"at":[1.0615528128088307,-30,0],"dir":"-y","key":"F2-wheel-1","part":"wheel","roll":0,"step":5,"panel":"F2","turn_step":16},

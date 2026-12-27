@@ -127,6 +127,14 @@
   "summary": "A 1108 x 395 x 680 mm sideboard with one hinged door, one shelf and three push-to-open drawers.",
   "unclear": ["The hardware page lists 4 hinges (Z) and 8 screws (F2) for steps XII-XIV, but step XII shows and counts only 2 hinges and 4 screws. The step's numbers are used here, so you may have spares.","The 3x20 screw is called H2 on the hardware page and H7 in step XIV. It is treated as the same screw.","Step II labels the runner screws F1, but its parts box says F2 (6.3x13). One runner in step III is labelled '??'; it is treated as PR.","Each PR set holds four rails. The ids PR-CL, PR-CR, PR-DL and PR-DR were added here to tell them apart and are not printed in the manual.","PS-S is an id added here for the two small screws drawn with each PS catch. Their size is not printed.","The manual does not show clearly how the MS strap is fixed to the cabinet and the wall. Its position in the 3D view is a guess, and no wall plug is shown.","Only the overall size (1108 x 395 x 680 mm) is printed. Board sizes, thicknesses and hole positions are estimated from the drawings.","The push-catch and hinge adjustments in step XV are described in the text but not animated.","The manual gives no assembly time. The time shown is an estimate for two people."],
   "version": 1,
+  "finishes": [
+    {"url":"https://www.baur.de/p/AKLBB1061280804","body":{"color":"#BA875B","grain":"wild","relief":"wild"},"name":"Wotan oak","source":"page"},
+    {"url":"https://www.baur.de/p/AKLBB1061280804","body":{"color":"#BA875B","grain":"wild","relief":"wild"},"name":"Wotan oak, glossy white fronts","front":"white_gloss","source":"page"},
+    {"url":"https://www.baur.de/p/AKLBB1061280804","body":"white","name":"White, glossy white fronts","front":"white_gloss","source":"page"},
+    {"url":"https://www.baur.de/p/AKLBB1061280804","body":"black","name":"Graphite black, matt","source":"page"},
+    {"url":"https://www.baur.de/p/AKLBB1061280804","body":"black","name":"Graphite black, glossy black fronts","front":{"color":"#1B1B1C","gloss":true},"source":"page"},
+    {"url":"https://www.baur.de/p/AKLBB1061280804","body":{"color":"#A9713F","grain":"wild"},"name":"Chestnut, glossy black fronts","front":{"color":"#1B1B1C","gloss":true},"source":"page"}
+  ],
   "hardware": [
     {"at":[0,314,-152],"dir":"+y","key":"LS-D-0","part":"D","roll":0,"step":1,"panel":"LS","turn_step":null},
     {"at":[0,314,104],"dir":"+y","key":"LS-D-1","part":"D","roll":0,"step":1,"panel":"LS","turn_step":null},

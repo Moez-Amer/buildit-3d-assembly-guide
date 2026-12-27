@@ -78,6 +78,11 @@
   "summary": "A double bed frame with a two-part headboard, footboard, side rails, metal support rails, diagonal braces and a centre beam.",
   "unclear": ["The manual prints no board sizes. All board sizes and hole positions in the 3D model are estimated from the drawings.","The metal support rails are labelled with two numbers, 114290 and 114291. The manual does not explain the difference, so both rails are listed under 114290.","The metal support rails, diagonal braces and centre beam are not on the hardware pages. Their quantities are counted from the assembly drawings.","The slatted base comes separately. The number of slats in the 3D model is approximate.","Page 18 shows separate MALM storage boxes with their own manual. They are not included in this guide.","Step 10: four of the brace screws go through the ears of the centre beam brackets into the brace ends, as the manual shows. They do not go into a board.","Step 11: each brace screw only locks the two sliding halves of one brace together. The 3D model draws each brace as one part, so the screw does not reach a second part."],
   "version": 1,
+  "finishes": [
+    {"url":"https://www.ikea.com/de/de/p/malm-bettgestell-hoch-weiss-s29931596/","body":{"color":"#E9E7E1","relief":"fine"},"name":"White","source":"page"},
+    {"url":"https://www.ikea.com/de/de/p/malm-bettgestell-hoch-weiss-s29931596/","body":"light_oak","name":"White stained oak veneer","source":"page"},
+    {"url":"https://www.ikea.com/de/de/p/malm-bettgestell-hoch-weiss-s29931596/","body":{"color":"#848484","grain":"fine"},"name":"Grey stained","source":"page"}
+  ],
   "hardware": [
     {"at":[-810,-190,0],"dir":"-y","key":"B1-122628-0","part":"122628","roll":0,"step":1,"panel":"B1","turn_step":null},
     {"at":[0,-190,0],"dir":"-y","key":"B1-122628-1","part":"122628","roll":0,"step":1,"panel":"B1","turn_step":null},
