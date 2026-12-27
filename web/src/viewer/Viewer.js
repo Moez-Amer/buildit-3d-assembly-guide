@@ -638,7 +638,7 @@ export class Viewer {
   /* ---------- per-frame ---------- */
   frame(now) {
     if (!this.guide) return;
-    const pl = this.pl, cycle = DUR + pl.span + 2.2;
+    const pl = this.pl, cycle = DUR + pl.span + 2.2 * this.animationSpeed;
     const el = this.RM || this.finished
       ? Infinity
       : this.animationPaused
@@ -704,16 +704,29 @@ export class Viewer {
     if (!Number.isFinite(speed) || speed <= 0) return;
 
     const now = performance.now();
+    const end = DUR + this.pl.span;
+    const cycle = end + 2.2 * this.animationSpeed;
 
-    if (!this.animationPaused) {
-      this.t0 = now - (now - this.t0) * this.animationSpeed / speed;
+    let position = this.animationPaused
+      ? this.pausedAt
+      : ((now - this.t0) * this.animationSpeed / 1000) % cycle;
+
+    if (position > end) {
+      position = end + (position - end) * speed / this.animationSpeed;
+    }
+
+    if (this.animationPaused) {
+      this.pausedAt = position;
+    } else {
+      this.t0 = now - (position * 1000) / speed;
     }
 
     this.animationSpeed = speed;
   }
+  
   toggleAnimationPause() {
     const now = performance.now();
-    const cycle = DUR + this.pl.span + 2.2;
+    const cycle = DUR + this.pl.span + 2.2 * this.animationSpeed;
 
     if (this.animationPaused) {
       this.t0 = now - (this.pausedAt * 1000) / this.animationSpeed;
