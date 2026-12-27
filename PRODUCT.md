@@ -20,7 +20,7 @@ Used on a phone, on the floor or at a table, in ordinary room light, often with 
 
 ## Capabilities and Constraints
 - Example guide (bookcase) is free and needs no account. Live 3D preview of it can be embedded anywhere.
-- Accounts by emailed sign-in link (no password). Scanning own manuals is early access (admins only) until payments exist.
+- Accounts by emailed sign-in link (no password). Scanning is for the project team only (ADMIN_EMAILS): Buildit is a course project.
 - Planned business: free curated library of popular products (coming soon); paid scans per manual, prices planned £1.99 / £2.99 / £4.99 by page count (placeholders, may change). No subscription. No free scans.
 - Features: parts bench with a picture and count per part, actual-size hardware view calibrated with a bank card, manual page beside each step, "Stuck on this step?" questions, a warning on steps that may be wrong.
 - Stack: plain JS ES modules, Vite, Three.js, Express. Fonts self-hosted (no Google Fonts, German privacy law). Strict CSP: no external scripts, fonts or images.
