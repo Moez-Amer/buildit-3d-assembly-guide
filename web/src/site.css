@@ -26,6 +26,8 @@ a.navlink { display: inline-flex; align-items: center; text-decoration: none }
 .topnav .btn { white-space: nowrap }
 /* small phones, signed in: "My guides" is in the account menu too, so the header keeps one line */
 @media (max-width: 400px) { .topnav #nav-app { display: none } }
+/* the smallest phones: the Home link needs the room, so the logo stands there without its word */
+@media (max-width: 380px) { .top:has(#nav-home:not([hidden])) .brand .name { display: none } }
 
 /* ---------- manuals: the library, one box-end label per manual ---------- */
 .manuals { display: flex; flex-direction: column; gap: 18px }

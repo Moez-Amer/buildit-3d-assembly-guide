@@ -25,6 +25,7 @@ function show(view, title) {
   document.body.dataset.view = view;
   $('land-links').hidden = view !== 'landing';
   $('nav-app').hidden = !currentUser() || view === 'home';
+  $('nav-home').hidden = !!currentUser() || view === 'landing'; // signed in, home is My guides
   $('nav-signin').hidden = !!currentUser() || view === 'signin';
   if (view === 'manuals') $('nav-manuals').setAttribute('aria-current', 'page'); else $('nav-manuals').removeAttribute('aria-current');
   if (view === 'home' || view === 'manuals' || view === 'landing') cameFrom = view; // where a guide's back button returns to
@@ -134,7 +135,7 @@ $('guides').onclick = async e => {
 
 // a finished scan opens its guide, unless the user went to read something else meanwhile (then it is in the list)
 initScan({ onGuideReady: g => { if (shownView === 'home') location.hash = `#/guide/${encodeURIComponent(g.id)}`;  } });
-onUserChange(() => { $('nav-app').hidden = !currentUser() || shownView === 'home'; });
+onUserChange(() => { $('nav-app').hidden = !currentUser() || shownView === 'home'; $('nav-home').hidden = !!currentUser() || shownView === 'landing'; });
 
 // keep the screen on while building
 let wake = null;
