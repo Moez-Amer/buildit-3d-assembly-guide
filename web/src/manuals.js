@@ -41,6 +41,18 @@ function rateLine(r) {
   return `<p class="mc-rate"><span aria-hidden="true">★ ${avg}</span><span class="sr">Rated ${avg} of 5</span> · ${r.ratings} rating${r.ratings === 1 ? '' : 's'}</p>`;
 }
 
+// While the list is on its way: cards of the same size, each with a piece of furniture that draws itself board by board
+// (the order of the lines is the order they are drawn in). Three pieces, so neighbours differ.
+const PIECES = [
+  ['M14 8v44', 'M46 8v44', 'M14 52h32', 'M14 37h32', 'M14 23h32', 'M14 8h32'], // bookcase
+  ['M12 20v32', 'M48 20v32', 'M12 28h36', 'M6 20h48', 'M12 42h36'], // table
+  ['M10 14v36', 'M50 14v36', 'M10 50h40', 'M10 38h40', 'M10 26h40', 'M10 14h40', 'M27 20h6', 'M27 32h6', 'M27 44h6'], // chest of drawers
+];
+const waitingCard = (_, i) => `<li class="mcard mc-wait" aria-hidden="true" style="--card:${i % 4}">
+    <div class="mc-cover"><svg viewBox="0 0 60 60" width="96" height="96">${PIECES[i % 3].map((d, n) => `<path d="${d}" pathLength="1" style="--line:${n}"/>`).join('')}</svg></div>
+    <div class="mc-body"><div class="mc-head"><i class="bar title"></i><i class="bar"></i></div><i class="bar short"></i><div class="mc-facts"><i class="bar"></i></div><i class="bar short"></i><i class="bar go"></i></div>
+  </li>`;
+
 function cardHtml(m) {
   const people = m.people ? `<span class="mc-people" title="${m.people} ${m.people > 1 ? 'people' : 'person'}">${ICON.person.repeat(Math.min(m.people, 4))}<span class="sr">${m.people} ${m.people > 1 ? 'people' : 'person'}</span></span>` : '';
   const cover = m.cover
@@ -65,7 +77,17 @@ function cardHtml(m) {
   </li>`;
 }
 
+function showWaiting() {
+  $('man-grid').setAttribute('aria-busy', 'true');
+  $('man-grid').innerHTML = Array.from({ length: 8 }, waitingCard).join('');
+  $('man-count').textContent = 'Loading manuals…';
+  $('man-none').hidden = true;
+  // the type buttons at their final size, so nothing jumps when their numbers arrive
+  $('man-chips').innerHTML = [['all', 'All'], ...KINDS].map(([, label]) => `<button type="button" class="man-chip" disabled>${label}<span>–</span></button>`).join('');
+}
+
 function render() {
+  $('man-grid').removeAttribute('aria-busy');
   const q = fold(query.trim());
   const match = m => !q || fold(`${m.title} ${m.article || ''} ${m.product}`).includes(q);
   const searched = all.filter(match), shown = searched.filter(m => kind === 'all' || m.kind === kind);
@@ -80,23 +102,32 @@ function render() {
   if (!shown.length) $('man-none-t').textContent = query.trim() ? `No manual matches “${query.trim()}”.` : 'No manual of this type yet.';
 }
 
+const load = () => (loading ||= apiJson('/api/library').then(list => { all = list.map(m => ({ ...m, kind: kindOf(m) })); })
+  .catch(e => { loading = null; throw e; }));
+
+/** Fetches the list ahead of the click, so the page usually opens with its cards. A failure shows when the page opens. */
+export const preloadManuals = () => { if (!all) load().catch(() => {}); };
+
 /** Shows the library; loads it the first time. */
 export async function showManuals() {
   if (all) return render();
-  $('man-grid').innerHTML = '';
-  $('man-count').textContent = 'Loading manuals…';
+  showWaiting();
   try {
-    all = (await (loading ||= apiJson('/api/library'))).map(m => ({ ...m, kind: kindOf(m) }));
+    await load();
+    $('man-grid').classList.add('arrived');
     render();
   } catch (e) {
-    loading = null;
+    $('man-grid').removeAttribute('aria-busy');
+    $('man-chips').innerHTML = '';
     $('man-count').textContent = '';
     $('man-grid').innerHTML = `<li class="man-err"><p class="status err">${esc(e.message || 'The manuals could not be loaded.')}</p><button class="btn small" type="button" id="man-retry">Try again</button></li>`;
   }
 }
 
-$('man-q').addEventListener('input', e => { query = e.target.value; if (all) render(); });
+// only the first cards fade in, not every search result
+const settle = () => $('man-grid').classList.remove('arrived');
+$('man-q').addEventListener('input', e => { query = e.target.value; if (all) { settle(); render(); } });
 $('man-q').addEventListener('keydown', e => { if (e.key === 'Escape' && e.target.value) { e.target.value = query = ''; if (all) render(); } });
-$('man-chips').addEventListener('click', e => { const b = e.target.closest('[data-kind]'); if (!b) return; kind = b.dataset.kind; render(); });
+$('man-chips').addEventListener('click', e => { const b = e.target.closest('[data-kind]'); if (!b) return; kind = b.dataset.kind; settle(); render(); });
 $('man-clear').addEventListener('click', () => { query = ''; kind = 'all'; $('man-q').value = ''; render(); $('man-q').focus(); });
 $('man-grid').addEventListener('click', e => { if (e.target.closest('#man-retry')) showManuals(); });

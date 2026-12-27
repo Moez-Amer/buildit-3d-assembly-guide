@@ -83,6 +83,18 @@ a.navlink { display: inline-flex; align-items: center; text-decoration: none }
 .mc-go { display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; font: 600 15px var(--f-head) }
 .mc-go .arr { transition: transform .2s var(--ease-out) }
 .mcard:hover .mc-go .arr { transform: translateX(3px) }
+/* loading: the furniture draws itself, line by line, then starts again; without motion it simply stands there */
+.mc-wait { pointer-events: none }
+.mc-wait svg { fill: none; stroke: #A69C8B; stroke-width: 2; stroke-linecap: round }
+.mc-wait path { stroke-dasharray: 1; animation: mc-draw 2.8s var(--ease-out) calc(var(--line) * .13s + var(--card) * .12s) infinite backwards }
+@keyframes mc-draw { 0% { stroke-dashoffset: 1; opacity: 0 } 4% { opacity: 1 } 26%, 78% { stroke-dashoffset: 0; opacity: 1 } 90%, 100% { stroke-dashoffset: 0; opacity: 0 } }
+.mc-wait .bar { display: block; width: 62%; height: 12px; background: var(--stock-2); border-radius: 3px }
+.mc-wait .bar.title { width: 84%; height: 20px }
+.mc-wait .bar.short { width: 40% }
+.mc-wait .mc-facts { margin-top: 14px; padding: 13px 0 }
+.mc-wait .mc-facts + .bar { margin-top: 14px }
+.mc-wait .bar.go { width: 46%; height: 16px; margin-top: 15px }
+.arrived .mc-cover img, .arrived .mc-body { animation: fade .3s var(--ease-out) }
 .man-none { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 24px; border: 1.5px dashed var(--print-line); border-radius: 6px }
 .man-none p { margin: 0; font: 600 18px var(--f-head) }
 .man-err { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 12px }

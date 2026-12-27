@@ -11,7 +11,7 @@ import { openGuide, onBuildShown, setBuildActive } from './build.js';
 import { loadUser, currentUser, onUserChange, showSignin, rememberNext } from './account.js';
 import { showLanding } from './landing.js';
 import { legalPage } from './legal.js';
-import { showManuals } from './manuals.js';
+import { showManuals, preloadManuals } from './manuals.js';
 import { api, apiJson } from './api.js';
 
 const $ = id => document.getElementById(id);
@@ -143,3 +143,5 @@ async function requestWake() { try { if ('wakeLock' in navigator && !wake) { wak
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !$('view-build').hidden) requestWake(); });
 
 loadUser().then(route);
+// the Manuals list, once the page that was opened has settled
+setTimeout(preloadManuals, 1500);
