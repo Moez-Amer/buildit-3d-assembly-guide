@@ -373,7 +373,6 @@ function readStep(again = false) {
 let clips = { id: null, names: new Set(), loading: null };
 function loadClips(id) {
   const mine = clips = { id, names: new Set(), loading: null };
-  if (id === 'example-bookcase') return;
   const list = (async () => {
     try { mine.names = new Set((await (await api(`/api/guides/${encodeURIComponent(id)}/voice`)).json()).clips); } catch { /* the device's voice then */ }
   })();

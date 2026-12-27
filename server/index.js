@@ -599,11 +599,13 @@ app.get('/api/guides/:id/page/:n', manualViewable, (req, res) => {
   res.sendFile(path.join(PAGES, req.params.id, `${req.params.n.padStart(3, '0')}.jpg`), err => err && res.status(404).end());
 });
 // recordings of the spoken steps (scripts/voice.mjs), named after their words (clipName in web/src/speech.js)
-app.get('/api/guides/:id/voice', viewable, asyncRoute(async (req, res) => {
+// the example is a file of the website, not a stored guide: its recordings are open to everyone, as it is
+const voiceViewable = (req, res, next) => (req.params.id === EXAMPLE_ID ? next() : viewable(req, res, next));
+app.get('/api/guides/:id/voice', voiceViewable, asyncRoute(async (req, res) => {
   const files = await readdir(path.join(VOICE, req.params.id)).catch(() => []);
   res.json({ clips: files.filter(f => /^[0-9a-f]{16}\.mp3$/.test(f)).map(f => f.slice(0, 16)) });
 }));
-app.get('/api/guides/:id/voice/:name.mp3', viewable, (req, res) => {
+app.get('/api/guides/:id/voice/:name.mp3', voiceViewable, (req, res) => {
   if (!/^[0-9a-f]{16}$/.test(req.params.name)) return res.status(400).end();
   res.sendFile(path.join(VOICE, req.params.id, `${req.params.name}.mp3`), { maxAge: '30d', headers: { 'Cache-Control': 'private, max-age=2592000' }, cacheControl: false }, err => err && !res.headersSent && res.status(404).end());
 });
