@@ -305,11 +305,16 @@ HTTPS is required for getUserMedia (live camera) on phones.
   Finishes (25 Dec 2026, user test: "why does it not look like mine?"): optional guide field `finishes` = the colours a
   product comes in; format, tones and which part takes which colour in `web/src/finishes.js`, grain in `web/src/grain.js`,
   materials in `web/src/viewer/finish3d.js` (`Viewer.setFinish`), the choice "What colour is yours?" in `web/src/finish.js`
-  (localStorage `bi-finish-<id>`). Without finishes and without a choice the view is as before. A listed colour is never
-  applied by itself; only one the manual pictures (`shown`) is. Lookup: `server/finish-lookup.js` (one web search, only its
+  (localStorage `bi-finish-<id>`). Without finishes and without a choice the view is as before. A listed colour is
+  applied by itself only when the manual pictures it (`shown`) or it is the only one listed (27 Dec 2026: sold in one
+  colour, so the piece is shown in it). A look has a `color` (a front in the 3D view shows about this value, so take it from a
+  lit front in a shop photo), a drawn `grain` (also sawn, wild, concrete, weave) and `relief` (the same pictures as a bump
+  map: embossed foil, sawn oak, cloth). `parts` may give metal and upholstered parts their own look; a piece of sheet metal
+  only gets the metal colours (`finishKind`). 29 of the 36 library guides hold the colours their shops list; for the
+  others no product page was found. Lookup: `server/finish-lookup.js` (one web search, only its
   addresses are used), `server/safe-fetch.js` (public addresses, robots.txt, limits), `server/product-page.js` (right product
   or none; colour names only). `FINISH_LOOKUP=1` runs it after each scan (off by default); by hand:
-  `node scripts/finishes.mjs <id> --url <page> | --search [--apply]`.
+  `node scripts/finishes.mjs <id> --url <page> | --search | --file <json> [--apply]` (a file = a hand-checked list, replaces all).
   Tools (19 Dec 2026, `web/src/tools.js`): the parts check starts with the manual's tools to tick off (guide `tools`; a tool packed
   in the box as a part, such as an Allen key, comes first with its number and replaces the "(supplied, K)" line). Every step and
   sub-step shows a "Tools" line. A step's own `tools` (the prompt asks for the manual's tool pictures per step) wins, except that

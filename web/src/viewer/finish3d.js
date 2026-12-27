@@ -6,13 +6,15 @@ import { luminance } from '../finishes.js';
 import { grainCanvas, GRAIN_MM } from '../grain.js';
 
 const textures = new Map();
-function grainMap(kind) {
-  if (!textures.has(kind)) {
+// bump = the same picture read as height (dark = lower), for surfaces that can be felt
+function grainMap(kind, bump = false) {
+  const key = kind + bump;
+  if (!textures.has(key)) {
     const t = new THREE.CanvasTexture(grainCanvas(kind));
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-    textures.set(kind, t);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = bump ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.anisotropy = 8;
+    textures.set(key, t);
   }
-  return textures.get(kind);
+  return textures.get(key);
 }
 // on dark boards the dark outline and the dark hole disappear: the outline turns light, and the hole gets the light rim
 // of raw board that a drilled hole in a dark board really shows
@@ -51,7 +53,7 @@ export function dress(root, part, look, M, seed = 0, picture = false) {
   if (!look && !root.userData.dressed) return;
   root.userData.dressed = !!look;
   const def = part.material || 'wood', own = new Map();
-  const target = q => (look.mat === 'fabric' ? (q.mat || part.material) === 'fabric' : (q.mat || def) === 'wood');
+  const target = q => (q.mat || def) === look.mat;
   // a piece of the part with a colour of its own (a badge, a contrast stripe) keeps it, unless the whole part has it
   const said = look && part.shape ? new Set(part.shape.filter(target).map(q => q.color || part.color || null)) : new Set();
   const takes = m => {
@@ -62,11 +64,15 @@ export function dress(root, part, look, M, seed = 0, picture = false) {
   const make = side => {
     if (!own.has(side)) {
       const m = new THREE.MeshStandardMaterial({ color: look.color, map: look.grain ? grainMap(look.grain) : null, side,
-        roughness: look.mat === 'fabric' ? 1 : look.gloss ? 0.16 : 0.68 });
+        roughness: look.mat === 'fabric' ? 1 : look.gloss ? 0.16 : look.mat === 'metal' ? 0.5 : 0.68 }); // metal = powder coat, matt
+      if (look.relief) { m.bumpMap = grainMap(look.relief, true); m.bumpScale = 2; }
       // the lights are set for wood: a white board would burn out on top and go grey at the side, so light looks reflect
       // a little less and give off a little of their own
       const L = luminance(look.color), pale = Math.min(1, Math.max(0, (L - 0.35) / 0.35));
-      m.emissive.copy(m.color).multiplyScalar(picture ? 0 : 0.36 * pale); m.color.multiplyScalar(1 - (picture ? 0.3 : 0.44) * pale);
+      m.emissive.copy(m.color).multiplyScalar(picture ? 0 : 0.36 * pale);
+      // and a front takes about three quarters of the light, which made oak look orange-brown: the darker looks get it
+      // back, so a front shows the colour the look names
+      m.color.multiplyScalar(picture ? 1 - 0.3 * pale : 1.26 - 0.7 * pale);
       m.userData.base = m.color.clone(); m.userData.own = m.emissive.clone(); m.userData.pull = 5.5 + 0.7 * L; m.userData.lamp = 0.3 + 0.3 * (1 - Math.min(1, L / 0.35)); own.set(side, m);
     }
     return own.get(side);
@@ -80,7 +86,7 @@ export function dress(root, part, look, M, seed = 0, picture = false) {
     [].concat(m.material).forEach(x => x.userData.base && x.dispose());
     if (!look || !takes(m)) { m.material = was; if (m.userData.uv) m.geometry.setAttribute('uv', m.userData.uv); return; }
     m.userData.uv ||= m.geometry.attributes.uv;
-    if (look.grain) m.geometry.setAttribute('uv', grainUv(m.geometry, (seed * 0.37) % 1));
+    if (look.grain || look.relief) m.geometry.setAttribute('uv', grainUv(m.geometry, (seed * 0.37) % 1));
     // a thin back panel: only its printed side (the white one in parts3d.js); the raw side stays brown
     if (!Array.isArray(was)) m.material = make(look.back ? THREE.FrontSide : was.side);
     else m.material = was.map((x, i) => (look.back && i !== 4 ? x : make(THREE.FrontSide)));

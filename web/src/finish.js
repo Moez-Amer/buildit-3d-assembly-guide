@@ -35,7 +35,7 @@ function face(f) {
 }
 const option = (group, value, name, pic, on) => `<label class="fin-opt"><input type="radio" name="${group}" value="${esc(value)}"${on ? ' checked' : ''}>${pic}<span>${esc(name)}</span></label>`;
 // a few colours in the closed heading: what is behind it, without opening it
-const hint = kind => `<span class="fin-hint" aria-hidden="true">${(kind === 'wood' ? ['white', 'oak', 'walnut', 'black'] : ['beige', 'grey', 'brown', 'black']).map(t => `<i style="background-image:url(${swatchUrl(lookValues(t))})"></i>`).join('')}</span>`;
+const hint = kind => `<span class="fin-hint" aria-hidden="true">${({ wood: ['white', 'oak', 'walnut', 'black'], fabric: ['beige', 'grey', 'brown', 'black'], metal: ['white', 'grey', 'green', 'black'] }[kind]).map(t => `<i style="background-image:url(${swatchUrl(lookValues(t))})"></i>`).join('')}</span>`;
 const NONE = '<span class="fin-sw none"></span>';
 
 /** The choice as HTML. where = "step" | "drawer": the two can be on the page together. "" when nothing in the guide is
@@ -43,20 +43,22 @@ const NONE = '<span class="fin-sw none"></span>';
 export function finishPicker(where) {
   const kind = guide && finishKind(guide);
   if (!kind) return '';
-  const listed = guide.finishes || [], shown = defaultFinish(guide), id = `fin-${where}`;
+  const shown = defaultFinish(guide), only = !!shown && !shown.shown, id = `fin-${where}`; // only = sold in one colour
+  const listed = only ? [] : guide.finishes || [];
   // a common colour that a listed one already is, is not offered twice
-  const same = new Set(listed.filter(f => typeof f.body === 'string' && !f.front && !f.top && !f.parts).map(f => f.body));
+  const same = new Set((guide.finishes || []).filter(f => typeof f.body === 'string' && !f.front && !f.top && !f.parts).map(f => f.body));
   const tones = COMMON[kind].filter(t => !same.has(t)), main = choice.main || '';
-  const pages = [...new Set(listed.filter(f => f.url).map(f => f.url))], roles = kind === 'wood' ? rolesIn(guide) : new Set();
+  const pages = [...new Set((guide.finishes || []).filter(f => f.url).map(f => f.url))], roles = kind === 'wood' ? rolesIn(guide) : new Set();
   const tone = (group, t, value) => option(group, `t:${t}`, TONES[t].name, face({ body: t }), value === `t:${t}`);
-  const from = pages.length ? `Colours listed on the <a href="${esc(pages[0])}" target="_blank" rel="noopener noreferrer nofollow">product's web page</a>` : 'Colours in the manual';
+  const link = words => `<a href="${esc(pages[0])}" target="_blank" rel="noopener noreferrer nofollow">${words}</a>`;
+  const from = pages.length ? `Colours listed on the ${link("product's web page")}` : 'Colours in the manual';
   const extra = Object.keys(ROLES).filter(r => roles.has(r) && roles.has('body'));
   const set = Object.keys(ROLES).some(r => choice[r]);
   return `<details class="fin" data-fin="${where}"${where === 'step' && !main && !narrow.matches ? ' open' : ''}>
     <summary><span class="fin-h">What colour is yours?</span><span class="fin-now" data-fin-now>${esc(nameNow())}</span>${hint(kind)}</summary>
-    <p class="fin-p">${shown ? `The 3D view starts in the manual's colour, ${esc(shown.name.toLowerCase())}. Pick yours if it is different. Screen colours are close, never exact.` : 'Pick the closest one and the 3D view changes to match. Screen colours are close, never exact. You can skip this.'}</p>
+    <p class="fin-p">${only ? `The ${pages.length ? link("product's web page") : 'manual'} lists one colour, ${esc(shown.name.toLowerCase())}, so the 3D view uses it. Pick yours if it is different. Screen colours are close, never exact.` : shown ? `The 3D view starts in the manual's colour, ${esc(shown.name.toLowerCase())}. Pick yours if it is different. Screen colours are close, never exact.` : 'Pick the closest one and the 3D view changes to match. Screen colours are close, never exact. You can skip this.'}</p>
     ${listed.length ? `<fieldset class="fin-set"><legend>${from}</legend><div class="fin-grid">${listed.map(f => option(`${id}-main`, `f:${f.name}`, f.name, face(f), main === `f:${f.name}`)).join('')}</div></fieldset>` : ''}
-    <fieldset class="fin-set"><legend${listed.length ? '' : ' class="sr"'}>${listed.length ? 'Other colours' : 'Colour'}</legend><div class="fin-grid">${option(`${id}-main`, '', shown ? 'As in the manual' : 'Not sure', shown ? face(shown) : NONE, !main)}${tones.map(t => tone(`${id}-main`, t, main)).join('')}</div></fieldset>
+    <fieldset class="fin-set"><legend${listed.length ? '' : ' class="sr"'}>${listed.length ? 'Other colours' : 'Colour'}</legend><div class="fin-grid">${option(`${id}-main`, '', only ? shown.name : shown ? 'As in the manual' : 'Not sure', shown ? face(shown) : NONE, !main)}${tones.map(t => tone(`${id}-main`, t, main)).join('')}</div></fieldset>
     ${extra.length ? `<details class="fin-more"${set ? ' open' : ''}${main ? '' : ' hidden'}><summary>${extra.length > 1 ? 'Top or fronts' : extra[0] === 'top' ? 'Top' : 'Fronts'} in another colour?</summary>
       ${extra.map(r => `<fieldset class="fin-set"><legend>${ROLES[r]}</legend><div class="fin-grid">${option(`${id}-${r}`, '', 'Same', NONE, !choice[r])}${COMMON.wood.map(t => tone(`${id}-${r}`, t, choice[r])).join('')}</div></fieldset>`).join('')}</details>` : ''}
   </details>`;
