@@ -255,11 +255,12 @@ HTTPS is required for getUserMedia (live camera) on phones.
   local data: `node scripts/migrate-guides.mjs` and `node scripts/migrate-ratings.mjs` (dry run first, then `--apply`).
   Original manuals (PDF, page pictures) still stay on disk in `server/data/pages/`. Migrations in `supabase/migrations/`.
   Tests: `npm test` (offline, a stand-in for Supabase); `node scripts/test-supabase.mjs` against the real project.
-  Scanning: ADMIN_EMAILS only (`SCAN_ACCESS=everyone` opens it); others see "early access".
+  Scanning: ADMIN_EMAILS only (`SCAN_ACCESS=everyone` opens it); others read that only the project team can scan. No word about money, early access or a launch on the site (27 Dec 2026).
   `scripts/notify-scan-open.mjs` sends the one promised "scanning is open" email.
 - Email (24 Nov 2026): `server/mail.js` sends everything: Resend when `RESEND_API_KEY` is set, else SMTP (`SMTP_URL`). Keys only
   in `.env`. Resend's test sender `onboarding@resend.dev` (the development default) only reaches the Resend account's own
   address; real users need a verified domain and `MAIL_FROM` on it. In development a failed email still prints the link in the log.
+- Hosting (27 Dec 2026): Hetzner Cloud from the start, no Raspberry Pi. `deploy/setup.sh`, `deploy/push.sh`, steps in `docs/hosting.md`.
 - Env: `npm run dev` sets DEV=1 (sign-in links printed in server/data/server.log when no email is sent). Without DEV the server
   refuses to start unless APP_URL (https), MAIL_FROM (not the Resend test sender) and RESEND_API_KEY or SMTP_URL are set;
   TRUST_PROXY = number of proxies. `npm start` builds first.
