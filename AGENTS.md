@@ -227,7 +227,8 @@ HTTPS is required for getUserMedia (live camera) on phones.
   link token after `#`, used by POST behind a Continue button that first shows the masked email (`/api/auth/peek`); cookie `__Host-bi_session`.
   CSRF: every /api change needs header `x-buildit: 1` (web/src/api.js adds it) + Sec-Fetch-Site check + SameSite=Lax.
 - Access: guides table (owner, public). A guide: its owner, everyone if public, and the team (ADMIN_EMAILS). Others get 404.
-  The original manual (PDF, page pictures, the guide's `manual` field): the owner and the team, never the public.
+  The original manual (PDF, page pictures, the guide's `manual` field) follows its guide since 27 Dec 2026: everyone for a
+  library guide, signed in or not ("Compare with the manual"); only the owner and the team for someone's own scan.
   The team looks at other people's scans to find and fix mistakes (27 Nov 2026), done openly: read only (no delete, no
   rating), said on the scan card and in the privacy policy (Art. 6(1)(f), people can object by email), and every look at
   someone else's private guide, manual or help box is recorded in `admin_views` (admin, guide, guide/manual, day;
@@ -278,8 +279,8 @@ HTTPS is required for getUserMedia (live camera) on phones.
   `node scripts/library.mjs` (list | `add <id> --title "…" --article "…"` | `remove <id>` | `covers [id …]`, the last with
   `npm run dev` running). `/api/library` returns one card per guide (read from the guide file, cached until it changes) plus
   the example. Covers are JPEGs of the finished piece: `server/data/covers/<id>.jpg` (`/api/library/:id/cover.jpg`), the
-  example's in `web/public/examples/bookcase-cover.jpg`. The original manual (PDF, page pictures and the guide's `manual`
-  field) stays with the owner and admins, library or not (`manualViewable` in server/index.js).
+  example's in `web/public/examples/bookcase-cover.jpg`. The original manual (PDF, page pictures) of a library guide is
+  open to everyone too (`manualViewable` in server/index.js); it is never put in the repo.
 - Build screen (17 Nov 2026): full height, no page scroll; top bar (logo, product, tabs Parts · Build n/N · Done, All parts drawer, ? help);
   3D stage left, step panel right with a fixed "Done, next step" bar (3D on top on phones). Step 0 = tick-off parts check (ticks in
   localStorage `bi-ticks-<id>`). `#progress [data-i]` strip is used by `scripts/xcheck.mjs`. Camera (Viewer.js): own wheel zoom toward

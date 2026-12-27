@@ -342,7 +342,10 @@ function showFull(n) {
     a.dataset.filled = '1';
     const url = await manualPage(guide, n);
     if (!a.isConnected) return; // moved on to another step meanwhile
-    if (url) { a.innerHTML = `<img alt="Manual page ${n}" src="${esc(url)}">`; a.href = url; } else a.outerHTML = `<p class="conf">Manual page ${n} is not available</p>`;
+    const none = () => { a.outerHTML = `<p class="conf">Manual page ${n} is not available</p>`; };
+    if (!url) { none(); return; }
+    a.innerHTML = `<img alt="Manual page ${n}" src="${esc(url)}">`; a.href = url;
+    a.firstChild.onerror = () => a.isConnected && none(); // a page picture that is missing on the server
   };
   el.addEventListener('toggle', () => { fullOpen = el.open; if (el.open) fill(); });
   if (el.open) fill();

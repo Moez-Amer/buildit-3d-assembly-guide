@@ -19,7 +19,7 @@ import { applyEdits, isEditList } from '../web/src/edits.js';
 import { finishKind } from '../web/src/finishes.js';
 import { supabaseConfigured } from './supabase.js';
 import { checkGuideStorage, getGuideRecord, saveProcessedGuide, listGuideRows, deleteProcessedGuide } from './guide-store.js';
-import { canViewGuide, ownsGuide as owns, teamLook as team, guideForResponse, asyncRoute, withAccountLock } from './guide-access.js';
+import { canViewGuide, teamLook as team, guideForResponse, asyncRoute, withAccountLock } from './guide-access.js';
 import { createLibraryCards } from './library-cards.js';
 import { ratingOf, saveRating, ratingSummaries, allRatingSummaries, ratingComments, deleteRatings } from './rating-store.js';
 import { takeAsk, giveBackAsk, offTopicCount, noteOffTopic, deleteAsksOfGuide } from './db.js';
@@ -102,13 +102,12 @@ const viewable = asyncRoute(async (req, res, next) => {
   req.guideRow = row;
   next();
 });
-// the original manual (and what someone photographed at home): the owner and the team. A library guide is open to
-// everyone; the manual it was made from is not.
-const ownsGuide = (user, row) => owns(user, row, isAdmin(user));
+// the original manual: whoever may open the guide may compare it with the paper. So everyone for a library guide, signed in
+// or not; for someone's own scan only that person and the team.
 const manualViewable = asyncRoute(async (req, res, next) => {
   if (!/^[\w-]{1,64}$/.test(req.params.id)) return res.status(400).end();
   const row = await getGuideRecord(req.params.id);
-  if (!ownsGuide(req.user, row)) return res.status(404).end();
+  if (!canView(req.user, row)) return res.status(404).end();
   if (teamLook(req.user, row)) noteAdminView(req.user.email, row.id, 'manual');
   next();
 });
@@ -610,7 +609,7 @@ app.get('/api/guides/:id/voice/:name.mp3', voiceViewable, (req, res) => {
   res.sendFile(path.join(VOICE, req.params.id, `${req.params.name}.mp3`), { maxAge: '30d', headers: { 'Cache-Control': 'private, max-age=2592000' }, cacheControl: false }, err => err && !res.headersSent && res.status(404).end());
 });
 app.get('/api/guides/:id', viewable, (req, res) => {
-  res.json(guideForResponse(req.guideRow.payload, { admin: isAdmin(req.user), manual: ownsGuide(req.user, req.guideRow) }));
+  res.json(guideForResponse(req.guideRow.payload, { admin: isAdmin(req.user), manual: true }));
 });
 
 // production: serve the built web app

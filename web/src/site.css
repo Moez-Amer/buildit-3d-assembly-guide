@@ -39,6 +39,7 @@ a.navlink { display: inline-flex; align-items: center; text-decoration: none }
 .man-search { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 14px; background: var(--label); border: 1.5px solid var(--ink); border-radius: 4px; box-shadow: var(--sticker); cursor: text }
 .man-search svg { flex: none; color: var(--muted) }
 .man-search input { flex: 1; min-width: 0; padding: 12px 0; border: 0; background: none; color: var(--ink); font: 17px var(--f-body); outline: none; -webkit-appearance: none; appearance: none }
+.man-search input:focus-visible { box-shadow: none } /* the box shows the focus, not the field inside it */
 .man-search input::-webkit-search-cancel-button { -webkit-appearance: none; display: none } /* Esc clears it */
 .man-search input::placeholder { color: #8C8476 }
 .man-search:focus-within { box-shadow: var(--sticker), 0 0 0 3px rgba(23, 21, 18, .28) }

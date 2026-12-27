@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSupabaseGuideStore, GuideStorageError } from '../server/guide-repository.js';
-import { canViewGuide, ownsGuide, teamLook, guideForResponse, asyncRoute, withAccountLock } from '../server/guide-access.js';
+import { canViewGuide, teamLook, guideForResponse, asyncRoute, withAccountLock } from '../server/guide-access.js';
 import { memorySupabase } from './helpers/memory-supabase.mjs';
 
 const guide = () => ({ id: 'sample-guide', product: 'Cabinet', created: '2026-11-01T12:00:00.000Z',
@@ -101,7 +101,7 @@ test('listing fetches all pages and applies the owner filter', async () => {
     assert.equal(memory.requests, 3);
 });
 
-test('private/public guide and original-manual permissions retain the existing behavior', () => {
+test('a guide and its manual open for everyone when public, else for the owner and the team', () => {
     const owner = { id: 'owner-a' }, outsider = { id: 'outsider' }, admin = { id: 'admin' };
     const privateRow = { id: 'g', owner: 'owner-a', public: 0 }, publicRow = { ...privateRow, public: 1 };
     assert.equal(canViewGuide(null, privateRow, false), false);
@@ -109,9 +109,6 @@ test('private/public guide and original-manual permissions retain the existing b
     assert.equal(canViewGuide(owner, privateRow, false), true);
     assert.equal(canViewGuide(admin, privateRow, true), true);
     assert.equal(canViewGuide(null, publicRow, false), true);
-    assert.equal(ownsGuide(null, publicRow, false), false);
-    assert.equal(ownsGuide(outsider, publicRow, false), false);
-    assert.equal(ownsGuide(owner, publicRow, false), true);
     assert.equal(teamLook(admin, privateRow, true), true);
     assert.equal(teamLook(admin, publicRow, true), false);
 });

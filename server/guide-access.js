@@ -1,6 +1,5 @@
 export const canViewGuide = (user, row, admin) => !!row &&
     (row.public === 1 || !!user && (row.owner === user.id || admin));
-export const ownsGuide = (user, row, admin) => !!(user && row && (row.owner === user.id || admin));
 export const teamLook = (user, row, admin) => !!(user && row && admin && row.owner &&
     row.owner !== user.id && row.public !== 1);
 
