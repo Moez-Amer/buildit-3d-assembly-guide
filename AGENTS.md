@@ -351,7 +351,7 @@ Millimetres. World axes: x = left→right, y = up from the floor, z = back(0)→
   (wood/hardboard/metal/black/white/fabric/plastic) and `color`. `normalizeGuide` computes size_mm from the shape and
   re-centres it (moves pos and hardware `at` to match). Hardware on shaped parts is not snapped to a box face.
 - More shapes (1 Nov 2026): `lathe` (profile spun round an axis), `shell` (thin dome), `sweep` (any cross-section along a path),
-  `blades` (fan blades), `grille` (domed wire guard). Test guide: `server/data/guides/fantest.json`.
+  `blades` (fan blades), `grille` (domed wire guard). Test guide `fantest`: removed 27 Dec 2026, copy in `server/data/deleted-2026-12-27/` (lead's computer).
 - Hardware kinds added (4 Nov 2026): `knob`, `foot`, `cap`; an unknown kind or "other" is read from the part's name
   (`KIND_WORDS` in guide.js). Hardware parts may have a `shape` (standing on the surface, +y out of it), e.g. drawer runners.
   Which way its x and z lie (20 Dec 2026, `shapeToBoard` in guide.js, used by the viewer and the check): they keep the
@@ -402,7 +402,7 @@ joins like "slide onto shaft", "screw on a ring nut", "twist-lock onto base" can
 (a) keep scope to flat-pack and tell the user when a manual is not flat-pack; (b) add part shapes made of primitives
 (cylinder, disc, ring, dome, blades, box) + axis-based joins. Steps 9–13 of the fan guide were usage, not assembly.
 
-Chair test (29 Oct 2026): hand-made TR-92 guide (`server/data/guides/shapetest.json`) renders as a real chair.
+Chair test (29 Oct 2026): hand-made TR-92 guide (`shapetest`, removed 27 Dec 2026, copy in `server/data/deleted-2026-12-27/`) renders as a real chair.
 Still missing: hinges, drawer runners, sliding-door rails, moving joints (swing/slide/fold), sub-assemblies.
 
 ## Next steps (in order)
