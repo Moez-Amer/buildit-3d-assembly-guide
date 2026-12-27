@@ -161,6 +161,10 @@ HTTPS is required for getUserMedia (live camera) on phones.
   edge), and a much shorter side wins over the order (a back panel from behind). The trip to that spot is checked as well
   (`clearTrip`, swept between 80 points): if it passes through a board it curves in from further out and round one side
   (`kf.via`, control point of a curve) or goes over (`kf.lift`), the shortest detour that clears; else it stays as it was.
+  (26 Dec 2026) A group that cannot lie under its final place goes to the free spot nearest the build and uses floor
+  an earlier group has left (HEMNES' drawers lay in a row 28 m long). The wide view frames what the step works on with what
+  it is joined to by then, not every assembly on the floor, and the camera's limit grows with the view asked for. A
+  ready-made `foot` is screwed out until it stands on the floor, as far as its thread allows; its `d_mm` is the pad's width.
 - `web/src/viewer/parts3d.js`: 3D models: panel with holes, dowel, cam_screw, cam_lock, nail, shelf_pin, screw, bolt, bracket
 - Manual next to each step (7 Nov 2026): scans keep their manual in `server/data/pages/<id>/` (the PDF, or page JPEGs when
   the browser made them from a PDF; photos are not stored, their order is not page order). Guide field `manual`.
@@ -183,7 +187,7 @@ HTTPS is required for getUserMedia (live camera) on phones.
   into server/data/xcheck/<id>/. Use it after every scan: the automatic check cannot see disagreement with the paper.
 - `npm run audit3d [-- ids] [--save name | --compare name]` (dev server running, 21 Dec 2026): runs the viewer on every
   stored guide and reports what the check cannot see, because the viewer makes it (boards passing through each other on
-  the floor or in working positions); `--save`/`--compare` list every piece a change moved. Run it before and after
+  the floor or in working positions, and steps whose view does not show the pieces they work on); `--save`/`--compare` list every piece a change moved. Run it before and after
   every change to Viewer.js or guide.js, so a fix is a rule for all guides, measured on all of them, not a patch for one.
 - Hardware models (7 Nov 2026): `assets/blender/hardware.py` builds them in Blender (`npm run models`, needs Blender 5.2) and
   exports `web/public/models/hardware.glb` (~400 KB: dowel, cam_screw, cam_lock, screw, allen_bolt, knob, foot, cap, hinge,
@@ -375,9 +379,10 @@ Millimetres. World axes: x = left→right, y = up from the floor, z = back(0)→
   where the manual does not fit it).
 
 ## Models
-- Manual reading: `claude-opus-5-5` (env `CLAUDE_MODEL`) when no SCAN_* model is set. Since 20 Dec 2026 the team scans with
-  `openai/gpt-6.3-astra` through OpenRouter (`SCAN_MODEL`, `SCAN_REASONING=high`), picked after LINE 2L runs against Opus 5.5
-  and Fable 5.2 and an Astra rerun of 10 manuals (about $0.40–3 per scan).
+- Manual reading: `claude-opus-5-5` (env `CLAUDE_MODEL`) when no SCAN_* model is set. Since 26 Dec 2026 the team scans with
+  `anthropic/claude-opus-5.6` through OpenRouter (`SCAN_MODEL`, `SCAN_REASONING=high`): on LINE 2L it cost half of
+  `openai/gpt-6.3-astra` ($0.89 against $1.79) with no wrong step found, on HEMNES (52 pages) both were about equal ($2.98 and
+  $2.99). OpenRouter refuses a scan unless the credit left covers the longest possible reply (about $3.10 for HEMNES).
 - Ask box: `claude-haiku-5-5` (env `CLAUDE_ASK_MODEL`)
 - SDK: `@anthropic-ai/sdk` 0.60, `messages.stream` with base64 images. Three.js 0.160, Vite 5.
 - Other models (4 Nov 2026): `server/ai.js` wraps Claude and any OpenAI-compatible API (Kimi, OpenRouter, Qwen).

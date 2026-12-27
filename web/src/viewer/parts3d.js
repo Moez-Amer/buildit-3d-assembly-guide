@@ -381,12 +381,15 @@ export const washerThick = d => Math.max(1, d * 0.12);
 const threads = (g, r, len, M) => { const n = Math.max(3, Math.floor(len / (r * 0.9))); for (let i = 0; i < n; i++) { const t = new THREE.Mesh(new THREE.TorusGeometry(r, r * 0.2, 5, 16), M.steel); t.rotation.y = PI / 2; t.position.x = -len + (i + 0.5) * (len / n); g.add(t); } };
 
 // a round profile [[radius, x], ..] spun around the x axis (knobs, feet)
+export const FOOT_PAD = 12; // how far the ready-made foot stands out of the board
 const latheX = (profile, mat, seg = 32) => { const m = new THREE.Mesh(new THREE.LatheGeometry(profile.map(([r, x]) => new THREE.Vector2(r, x)), seg), twoSided(mat)); m.rotation.z = -PI / 2; return m; };
 
 /** Hardware piece built along +x (out of the surface). size = { len, d } in mm (null = typical).
     part (optional): a hardware part with its own "shape", drawn instead of the built-in model. Returns { group, spinnable } */
 export function makeHardware(kind, M, size = {}, part = null) {
   const g = new THREE.Group();
+  // a foot's or knob's d is its pad or head; one as thin as a screw is the thread it is screwed in with
+  if (['foot', 'knob'].includes(kind) && size.d < 15) size = { ...size, d: null };
   const L = size.len, D = size.d;
   if (part?.shape) {
     // the shape stands on the surface with +y out of it; hardware is built along +x

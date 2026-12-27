@@ -18,6 +18,8 @@
 //          is meant (a tenon, a groove): only more than 6 mm deep, and more than where the board ends up, counts. Flat
 //          boards only: a shaped part (a chair leg, a frame) does not fill its box
 //   end    the last sub-step of a step does not leave every piece where the whole step does
+//   view   the camera of a step or sub-step does not show what is worked on: a board it moves is off the picture,
+//          or none of the fittings in a close-up is on it (an empty 3D view)
 // Snapshots also list the hinge leaves that turn on their own (leaf:<piece>), so --compare shows where that rule applies.
 import 'dotenv/config';
 import { chromium } from 'playwright-core';
@@ -126,17 +128,26 @@ for (const [id, raw] of guides) {
         worst.forEach((d, k) => path.push(`path   step ${s}.${j + 1}: ${k} (${Math.round(d)} mm) on its way in: ${u.title}`));
       });
     }
+    // what the camera shows at the end of every sub-step, as on the build screen
+    c.style.cssText = 'width:640px;height:480px;display:block'; v.split = true; v.planSteps(); v.resize();
+    const view = [];
+    for (let s = 1; s <= v.N; s++) v.plan[s].subs.forEach((pl, j) => {
+      v.setStep(s, true, j); v.applyState(s, Infinity, j); v.root.updateMatrixWorld(true); v.ctrl.update(); v.cam.updateMatrixWorld(true);
+      const focus = [...pl.moving, ...pl.added, ...pl.turning]; if (!focus.length) return;
+      const off = focus.filter(o => { const q = v.boxOf([o]).getCenter(new o.group.position.constructor()).project(v.cam); return !(Math.abs(q.x) < 1 && Math.abs(q.y) < 1 && q.z < 1); });
+      if (pl.cam.detail ? off.length === focus.length : off.length) view.push(`view   step ${s}${pl.title ? ` (${j + 1} of ${v.plan[s].subs.length})` : ''}: ${off.length} of ${focus.length} pieces it works on are outside the picture`);
+    });
     // where every piece is: boards in each keyframe, hardware on its board
     const snap = v.objs.map(o => `${o.key} ${o.kfs.map(k => `${k.s}:${r3(k.P)}${k.slide ? `<${r3(k.slide)}` : ''}${k.via ? `~${r3(k.via)}` : ''}${k.lift ? `^${Math.round(k.lift)}` : ''}`).join(' ')}${o.on ? ` on ${o.on}` : ''}`)
       // hinge leaves that turn on their own (Viewer.planLeaves): with which board, from which step, open flat before
       .concat((v.leaves || []).map(L => `leaf:${L.h.key} with ${L.other} from ${L.A}${L.flat ? ' open before' : ''}`)).sort();
     v.dispose?.(); c.remove(); l.remove();
     w.R.dispose();
-    return { path, clash: Object.entries(clash).map(([k, s]) => `clash  ${k} pass through each other in step${s.length > 1 ? 's' : ''} ${s[0]}${s.length > 1 ? `-${s.at(-1)}` : ''}`), snap };
+    return { path, view, clash: Object.entries(clash).map(([k, s]) => `clash  ${k} pass through each other in step${s.length > 1 ? 's' : ''} ${s[0]}${s.length > 1 ? `-${s.at(-1)}` : ''}`), snap };
   }, g).catch(e => ({ error: e.message.split('\n')[0] }));
   await page.close();
   if (r.error) { console.log(`${id}: viewer error: ${r.error}`); problems++; continue; }
-  const lines = [...r.clash, ...r.path];
+  const lines = [...r.clash, ...r.path, ...r.view];
   if (compare) {
     const file = path.join(snapDir(compare), `${id}.txt`);
     if (!existsSync(file)) lines.push('new    (not in the snapshot)');
@@ -148,7 +159,7 @@ for (const [id, raw] of guides) {
     }
   }
   if (save) await writeFile(path.join(snapDir(save), `${id}.txt`), r.snap.join('\n') + '\n');
-  problems += r.clash.length + r.path.length;
+  problems += r.clash.length + r.path.length + r.view.length;
   console.log(`${id} ${(raw.product || '').slice(0, 40)}${lines.length ? '' : ': ok'}`);
   lines.forEach(l => console.log(`  ${l}`));
 }
