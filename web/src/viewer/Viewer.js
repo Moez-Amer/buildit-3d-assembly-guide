@@ -686,17 +686,20 @@ export class Viewer {
   stepAnimation(delta) {
     if (this.RM || this.finished || this.cur === 0) return;
 
-    const cycle = DUR + this.pl.span + 2.2;
+    const end = DUR + this.pl.span;
 
     if (!this.animationPaused) {
       this.toggleAnimationPause();
     }
 
+    const position = Math.min(this.pausedAt, end);
+
     this.pausedAt = Math.max(
       0,
-      Math.min(this.pausedAt + delta, cycle - 0.001)
+      Math.min(position + delta, end)
     );
   }
+  
   setAnimationSpeed(speed) {
     if (!Number.isFinite(speed) || speed <= 0) return;
 
