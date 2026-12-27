@@ -284,6 +284,7 @@ function render() {
   else { viewer.setStep(cur, false, sub); viewer.ctrl.autoRotate = false; }
   updatePauseButton();
   $('b-pause').hidden = done || cur === 0 || RM; // with reduced motion there is no animation to pause
+  $('speed-control').hidden = done || cur === 0 || RM;
   $('ask').hidden = done;
   $('b-zoom').hidden = done || !viewer.hasDetail(); $('b-zoom').setAttribute('aria-pressed', 'true');
   $('b-sizes').hidden = !viewer.hasSizes();
@@ -388,6 +389,58 @@ $('b-pause').onclick = () => {
   viewer.toggleAnimationPause();
   updatePauseButton();
 };
+
+const speedButton = $('b-speed');
+const speedMenu = $('speed-menu');
+const speedControl = $('speed-control');
+
+function closeSpeedMenu() {
+  speedMenu.hidden = true;
+  speedButton.setAttribute('aria-expanded', 'false');
+}
+
+speedButton.onclick = () => {
+  speedMenu.hidden = !speedMenu.hidden;
+  speedButton.setAttribute('aria-expanded', String(!speedMenu.hidden));
+};
+
+document.addEventListener('click', e => {
+  if (!speedControl.contains(e.target)) {
+    closeSpeedMenu();
+  }
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !speedMenu.hidden) {
+    closeSpeedMenu();
+    speedButton.focus();
+  }
+});
+
+const speedOptions = speedMenu.querySelectorAll('[data-speed]');
+
+function updateSpeedControl(speed) {
+  $('speed-value').textContent = `${speed}×`;
+  speedButton.setAttribute('aria-label', `Animation speed: ${speed}×`);
+
+  speedOptions.forEach(option => {
+    const active = Number(option.dataset.speed) === speed;
+    option.classList.toggle('active', active);
+    option.setAttribute('aria-pressed', String(active));
+  });
+}
+
+speedOptions.forEach(option => {
+  option.onclick = () => {
+    const speed = Number(option.dataset.speed);
+    viewer.setAnimationSpeed(speed);
+    updateSpeedControl(speed);
+    closeSpeedMenu();
+    speedButton.focus();
+  };
+});
+
+updateSpeedControl(1);
 
 $('b-replay').onclick = () => {
   viewer.replay();
