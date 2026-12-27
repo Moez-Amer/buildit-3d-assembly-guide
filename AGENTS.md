@@ -165,6 +165,9 @@ HTTPS is required for getUserMedia (live camera) on phones.
   an earlier group has left (HEMNES' drawers lay in a row 28 m long). The wide view frames what the step works on with what
   it is joined to by then, not every assembly on the floor, and the camera's limit grows with the view asked for. A
   ready-made `foot` is screwed out until it stands on the floor, as far as its thread allows; its `d_mm` is the pad's width.
+  (27 Dec 2026) A close-up of fittings looks from a side where they can be seen (`clearView`): the usual side while it shows
+  them, else the side that shows the most with the least turning, big fittings counting for more. When no side shows half of
+  them (inside a closed cabinet, in a joint), the boards in the way are drawn see-through while the close-up is on (`setFade`).
 - `web/src/viewer/parts3d.js`: 3D models: panel with holes, dowel, cam_screw, cam_lock, nail, shelf_pin, screw, bolt, bracket
 - Manual next to each step (7 Nov 2026): scans keep their manual in `server/data/pages/<id>/` (the PDF, or page JPEGs when
   the browser made them from a PDF; photos are not stored, their order is not page order). Guide field `manual`.
@@ -187,7 +190,8 @@ HTTPS is required for getUserMedia (live camera) on phones.
   into server/data/xcheck/<id>/. Use it after every scan: the automatic check cannot see disagreement with the paper.
 - `npm run audit3d [-- ids] [--save name | --compare name]` (dev server running, 21 Dec 2026): runs the viewer on every
   stored guide and reports what the check cannot see, because the viewer makes it (boards passing through each other on
-  the floor or in working positions, and steps whose view does not show the pieces they work on); `--save`/`--compare` list every piece a change moved. Run it before and after
+  the floor or in working positions, and steps whose view does not show the pieces they work on, `hidden` = something in front
+  covers all fittings of a close-up, measured on the picture); `--save`/`--compare` list every piece a change moved. Run it before and after
   every change to Viewer.js or guide.js, so a fix is a rule for all guides, measured on all of them, not a patch for one.
 - Hardware models (7 Nov 2026): `assets/blender/hardware.py` builds them in Blender (`npm run models`, needs Blender 5.2) and
   exports `web/public/models/hardware.glb` (~400 KB: dowel, cam_screw, cam_lock, screw, allen_bolt, knob, foot, cap, hinge,

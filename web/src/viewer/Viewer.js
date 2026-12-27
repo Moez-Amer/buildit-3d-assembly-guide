@@ -40,6 +40,8 @@ function leafPivot(g, prims) {
   return pivot;
 }
 
+const NONE = [];
+
 export class Viewer {
   constructor(canvas, labelsEl, { colors, reducedMotion = false, sizes = false, split = false, paths = false } = {}) {
     this.canvas = canvas; this.labelsEl = labelsEl; this.colors = colors; this.RM = reducedMotion;
@@ -128,7 +130,7 @@ export class Viewer {
   load(guide, finish = defaultFinish(guide)) {
     this.guide = guide; this.N = guide.steps.length;
     while (this.root.children.length) this.root.remove(this.root.children[0]);
-    this.objs = []; this.byKey = {}; this.matCache = {};
+    this.objs = []; this.byKey = {}; this.matCache = {}; this.faded = null;
     const P = guide.parts;
 
     // holes per panel: explicit + made by hardware
@@ -512,6 +514,7 @@ export class Viewer {
   /** Draw the boards in a finish (null = as without one). Any time: the step, the camera and the animation carry on. */
   setFinish(finish) {
     this.finish = finish || null;
+    const seeThrough = this.faded?.list; this.setFade(NONE); // dress the boards themselves, not their see-through stand-in
     this.objs.forEach((o, i) => {
       if (o.kind !== PANEL || o.context) return;
       const look = lookFor(this.guide, o.part, this.finish);
@@ -520,6 +523,7 @@ export class Viewer {
       o.mats = []; // the materials that glow while the part is new, as in addObj
       o.inner.traverse(m => { if (m.isMesh && m.userData.plain !== this.M.hole) [].concat(m.material).forEach(x => x.emissive && !o.mats.includes(x) && o.mats.push(x)); });
     });
+    if (seeThrough) this.setFade(seeThrough);
   }
 
   /** Where board o comes in the order of step s when its boards go on one at a time (planOrder); 0 for all without it. */
@@ -1165,6 +1169,7 @@ export class Viewer {
     const joined = placed.filter(o => pl.involved.has(o) || poses.has(poseOf(o.kind === PANEL ? o : this.byKey[o.parent])));
     const looked = pl.look?.filter(o => o.group.visible) || [];
     const fbox = this.boxOf(focus.length ? focus : s > 0 && looked.length ? looked : s > 0 && placed.length ? placed : all); // nothing new: look at what is built
+    const eyeOf = v => v.target.clone().add(v.dir.clone().multiplyScalar((v.r / Math.tan((this.cam.fov * PI) / 360)) * 1.05));
     const cam = { wide: this.camFrom(s === 0 ? fbox : focus.length && pl.moving.length ? wide : fbox.union ? fbox : wide, dir, 1.05) };
     if (s > 0 && !pl.moving.length && (pl.added.length || pl.turning.length)) {
       const first = (pl.added[0] || pl.turning[0]);
@@ -1185,7 +1190,8 @@ export class Viewer {
         return side.length() < 1e-3 ? dir : out.clone().multiplyScalar(Math.cos(0.61)).addScaledVector(side.normalize(), Math.sin(0.61));
       };
       const dNear = an.length() > 0.5 * outsNear.length ? oblique(an.normalize()) : dir;
-      cam.detail = this.camFrom(ctx, dNear, 1.5, 0.14);
+      const best = this.clearView(near, ctx, dNear, eyeOf);
+      cam.detail = best.view; pl.fade = best.fade;
       cam.wide = this.camFrom(fbox.clone().union(this.boxOf(near)), dir, 1.1);
     }
     const kfAt = o => o.kfs.find(k => k.s === s) || o.kfs[o.kfs.length - 1];
@@ -1194,7 +1200,6 @@ export class Viewer {
     // a small board in a big piece (a drawer side in a wardrobe): itself and what is around it, not the whole piece
     const around = this.boxOf(joined);
     if (this.split && pl.title && pl.moving.length) { const b = this.boxOf(pl.moving), z = b.getSize(new THREE.Vector3()); around.intersect(b.expandByScalar(Math.max(0.35, 0.6 * Math.max(z.x, z.y, z.z)))); }
-    const eyeOf = v => v.target.clone().add(v.dir.clone().multiplyScalar((v.r / Math.tan((this.cam.fov * PI) / 360)) * 1.05));
     if (s > 0 && pl.moving.length) {
       const d = new THREE.Vector3(0.75, 0.48, 0.85).add(fromBack ? new THREE.Vector3(-1.4, 0, -1.6) : new THREE.Vector3());
       cam.wide = this.camFrom(around, d, 1.05);
@@ -1221,6 +1226,76 @@ export class Viewer {
     // a board the view cannot see at all (a drawer inside the closed cabinet) gets no tag: it would float on the board in
     // front of it and name that one wrongly. Unless that leaves no board tag at all
     if (pl.labels.some(l => l.o.kind === PANEL && l.hidden) && !pl.labels.some(l => l.o.kind === PANEL && l.anchor && !l.hidden)) pl.labels.forEach(l => (l.hidden = false));
+  }
+  /** The close-up of the fittings `near`, framed on `box`, from a side where they can be seen. The usual side (dir) is
+   *  kept while it shows them; else the camera goes round and over the piece to the side that shows the most of them,
+   *  turning as little as it can (a cam lock on the far side of a leg, a screw driven in from inside the cabinet).
+   *  When no side shows at least half of them (inside a closed cabinet, in a joint), the boards in the way are
+   *  returned in `fade`, to be drawn see-through while the close-up is on show (goCam). */
+  clearView(near, box, dir, eyeOf) {
+    const some = near.length > 12 ? near.filter((_, i) => i % Math.ceil(near.length / 12) === 0) : near;
+    const V = () => new THREE.Vector3(), q = new THREE.Quaternion(), ray = new THREE.Raycaster();
+    const walls = this.objs.filter(o => o.kind === PANEL && o.group.visible && !o.context).map(o => ({ o, inv: o.group.matrixWorld.clone().invert(),
+      half: new THREE.Vector3(...o.size).multiplyScalar(0.5), meshes: this.guide.parts[o.part].shape ? [o.inner] : null }));
+    if (this.wall?.visible) walls.push({ o: null, inv: this.wall.matrixWorld.clone().invert(), half: new THREE.Vector3(this.wall.geometry.parameters.width / 2, this.wall.geometry.parameters.height / 2, 0.5) });
+    // where the straight line a-b enters and leaves the box a board fills, as shares of its length; null = past it
+    const cross = (w, a, b) => {
+      const p = a.clone().applyMatrix4(w.inv), d = b.clone().applyMatrix4(w.inv).sub(p); let t0 = 0, t1 = 1;
+      for (let i = 0; i < 3; i++) {
+        const P = p.getComponent(i), D = d.getComponent(i), h = w.half.getComponent(i);
+        if (Math.abs(D) < 1e-9) { if (Math.abs(P) > h) return null; continue; }
+        const u = (-h - P) / D, v = (h - P) / D; t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v));
+        if (t0 > t1) return null;
+      }
+      return [t0, t1];
+    };
+    const covers = (w, a, b) => {
+      if (!cross(w, a, b)) return false;
+      if (!w.meshes) return true;
+      const d = b.clone().sub(a); ray.far = d.length(); ray.set(a, d.normalize()); // a shaped part does not fill its box
+      return ray.intersectObjects(w.meshes, true).length > 0;
+    };
+    // what has to be seen of a fitting: the spot just above its outer end, or above its hole when it is sunk in its board
+    const marks = some.map(o => {
+      const b = new THREE.Box3().setFromObject(o.inner), c = b.getCenter(V()), h = b.getSize(V()).multiplyScalar(0.5);
+      const out = o.outDir.clone().applyQuaternion(o.group.parent.getWorldQuaternion(q)), at = o.group.getWorldPosition(V());
+      let end = c.addScaledVector(out, Math.abs(out.x) * h.x + Math.abs(out.y) * h.y + Math.abs(out.z) * h.z);
+      const own = walls.find(w => w.o && w.o.key === o.parent);
+      if (own && !own.meshes) { const x = cross(own, end, end.clone().add(out)); if (x && x[0] === 0) end.addScaledVector(out, x[1]); }
+      else { const sunk = at.sub(end).dot(out); if (sunk > 0) end.addScaledVector(out, sunk); }
+      // a big fitting counts for more: of a knob and the screw behind it, the knob is what to look at
+      return { at: end.addScaledVector(out, 0.003), out, own, k: h.x * h.y + h.y * h.z + h.z * h.x };
+    });
+    const total = marks.reduce((a, m) => a + m.k, 0) || 1;
+    const look = d => {
+      const view = this.camFrom(box, d, 1.5, 0.14), eye = eyeOf(view);
+      if (eye.y < 0.03) return null; // under the floor
+      let seen = 0, open = 0; const fade = new Map();
+      for (const m of marks) {
+        const mine = m.own && covers(m.own, eye, m.at), flat = eye.clone().sub(m.at).normalize().dot(m.out) < 0.17; // edge on, a hole is a line
+        const inWay = walls.filter(w => covers(w, eye, m.at));
+        if (!mine) open += m.k / total;
+        if (!inWay.length && !flat) seen += m.k / total;
+        inWay.forEach(w => fade.set(w.o || this.wall, 1));
+      }
+      return { view, fade: [...fade.keys()], seen, score: 10 * seen + 3 * open + 1.5 * view.dir.dot(base) };
+    };
+    const base = dir.clone().normalize();
+    let best = look(base);
+    if (best?.seen > 0.999) return { view: best.view, fade: [] };
+    const tries = [];
+    for (const up of [0.35, 0.8, 1.2, -0.3]) for (let i = 0; i < 12; i++) { const a = 0.49 + (i * PI) / 6; tries.push(new THREE.Vector3(Math.sin(a) * Math.cos(up), Math.sin(up), Math.cos(a) * Math.cos(up))); }
+    for (const d of tries) { const x = look(d); if (x && (!best || x.score > best.score + 1e-6)) best = x; }
+    if (!best) return { view: this.camFrom(box, base, 1.5, 0.14), fade: [] };
+    return { view: best.view, fade: best.seen < 0.5 ? best.fade : [] };
+  }
+  /** Draw these boards (or the wall) see-through, and all others as they are. */
+  setFade(list = []) {
+    if (this.faded?.list === list) return;
+    this.faded?.was.forEach((mat, m) => { m.material = mat; });
+    const was = new Map(), M = this.fadeMats ||= new THREE.MeshStandardMaterial({ color: '#ECE7DD', roughness: 1, transparent: true, opacity: 0.22, depthWrite: false });
+    for (const o of list) (o.inner || o).traverse(m => { if (m.isMesh && m.material !== this.M.hole) { was.set(m, m.material); m.material = M; } });
+    this.faded = { list, was };
   }
   /** The given boards and everything they are joined to: boards that touch, one after the other, with their fittings. */
   joinedTo(moving, placed) {
@@ -1398,6 +1473,7 @@ export class Viewer {
   }
   goCam(instant) {
     const c = this.pl.cam, v = this.finished && this.finCam ? this.finCam : this.wideOnly ? c.whole : this.detail && c.detail ? c.detail : c.wide;
+    this.setFade(v === c.detail && this.pl.fade || NONE);
     const w = this.canvas.clientWidth || 1, h = this.canvas.clientHeight || 1, I = this.insets;
     const fh = Math.max(0.35, (h - I.top - I.bottom) / h), fw = Math.max(0.35, (w - I.left - I.right) / w);
     const tv = Math.tan((this.cam.fov * PI) / 360) * fh, th = Math.tan((this.cam.fov * PI) / 360) * (this.cam.aspect || 1) * fw;

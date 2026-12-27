@@ -20,6 +20,8 @@
 //   end    the last sub-step of a step does not leave every piece where the whole step does
 //   view   the camera of a step or sub-step does not show what is worked on: a board it moves is off the picture,
 //          or none of the fittings in a close-up is on it (an empty 3D view)
+//   hidden the close-up points at its fittings, but something in front covers them. Measured on the picture: less than
+//          4% of the dots they would fill with nothing else in the scene are there
 // Snapshots also list the hinge leaves that turn on their own (leaf:<piece>), so --compare shows where that rule applies.
 import 'dotenv/config';
 import { chromium } from 'playwright-core';
@@ -49,9 +51,9 @@ const browser = await chromium.launch({ executablePath: exe, args: ['--use-gl=sw
 const ctx = await browser.newContext({ viewport: { width: 640, height: 480 }, ignoreHTTPSErrors: true, reducedMotion: 'reduce' });
 if (save) await mkdir(snapDir(save), { recursive: true });
 
-let problems = 0, moved = 0;
-for (const [id, raw] of guides) {
-  let g; try { g = normalizeGuide(structuredClone(raw)); } catch (e) { console.log(id, 'does not normalize:', e.message); continue; }
+let problems = 0, moved = 0; const total = guides.length;
+const check = async ([id, raw]) => {
+  let g; try { g = normalizeGuide(structuredClone(raw)); } catch (e) { console.log(id, 'does not normalize:', e.message); return; }
   const page = await ctx.newPage();
   await page.goto(`${base}/render.html`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.renderReady, null, { timeout: 60000 });
@@ -129,24 +131,43 @@ for (const [id, raw] of guides) {
       });
     }
     // what the camera shows at the end of every sub-step, as on the build screen
-    c.style.cssText = 'width:640px;height:480px;display:block'; v.split = true; v.planSteps(); v.resize();
-    const view = [];
-    for (let s = 1; s <= v.N; s++) v.plan[s].subs.forEach((pl, j) => {
-      v.setStep(s, true, j); v.applyState(s, Infinity, j); v.root.updateMatrixWorld(true); v.ctrl.update(); v.cam.updateMatrixWorld(true);
+    // (the viewer loaded with sub-steps: its boards go on in the build screen's order)
+    v.R.dispose(); document.body.append(w.canvas); w.canvas.style.cssText = 'width:640px;height:480px;display:block'; w.RM = true; w.resize();
+    const view = [], dots = [], W = 320, H = 240, gl = w.R.getContext();
+    w.R.setPixelRatio(1); w.R.setSize(W, H, false);
+    w.S.traverse(x => { x.castShadow = false; }); // a fitting's shadow is not the fitting
+    const shot = () => { w.R.render(w.S, w.cam); const p = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, p); return p; };
+    for (let s = 1; s <= w.N; s++) w.plan[s].subs.forEach((pl, j) => {
+      w.setStep(s, true, j); w.applyState(s, Infinity, j); w.root.updateMatrixWorld(true); w.ctrl.update(); w.cam.updateMatrixWorld(true);
       const focus = [...pl.moving, ...pl.added, ...pl.turning]; if (!focus.length) return;
-      const off = focus.filter(o => { const q = v.boxOf([o]).getCenter(new o.group.position.constructor()).project(v.cam); return !(Math.abs(q.x) < 1 && Math.abs(q.y) < 1 && q.z < 1); });
-      if (pl.cam.detail ? off.length === focus.length : off.length) view.push(`view   step ${s}${pl.title ? ` (${j + 1} of ${v.plan[s].subs.length})` : ''}: ${off.length} of ${focus.length} pieces it works on are outside the picture`);
+      const off = focus.filter(o => { const q = w.boxOf([o]).getCenter(new o.group.position.constructor()).project(w.cam); return !(Math.abs(q.x) < 1 && Math.abs(q.y) < 1 && q.z < 1); });
+      if (pl.cam.detail ? off.length === focus.length : off.length) view.push(`view   step ${s}${pl.title ? ` (${j + 1} of ${w.plan[s].subs.length})` : ''}: ${off.length} of ${focus.length} pieces it works on are outside the picture`);
+      else if (pl.cam.detail) {
+        // the dots that change when the fittings are taken away
+        const own = () => {
+          const a = shot(); focus.forEach(o => { o.inner.visible = false; });
+          const b = shot(); focus.forEach(o => { o.inner.visible = true; });
+          let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) + Math.abs(a[i + 3] - b[i + 3]) > 12) n++;
+          return n;
+        };
+        const n = own(), rest = w.objs.filter(o => !focus.includes(o)), wall = w.wall?.visible;
+        rest.forEach(o => { o.inner.visible = false; }); if (wall) w.wall.visible = false;
+        const free = own();
+        rest.forEach(o => { o.inner.visible = true; }); if (wall) w.wall.visible = true;
+        dots.push(`${s}.${j + 1} ${n} ${free}`);
+        if (n < free * 0.04) view.push(`hidden step ${s}${pl.title ? ` (${j + 1} of ${w.plan[s].subs.length})` : ''}: nothing to be seen of the ${focus.length} fitting${focus.length > 1 ? 's' : ''} it works on: ${pl.title || ''}`);
+      }
     });
     // where every piece is: boards in each keyframe, hardware on its board
     const snap = v.objs.map(o => `${o.key} ${o.kfs.map(k => `${k.s}:${r3(k.P)}${k.slide ? `<${r3(k.slide)}` : ''}${k.via ? `~${r3(k.via)}` : ''}${k.lift ? `^${Math.round(k.lift)}` : ''}`).join(' ')}${o.on ? ` on ${o.on}` : ''}`)
       // hinge leaves that turn on their own (Viewer.planLeaves): with which board, from which step, open flat before
       .concat((v.leaves || []).map(L => `leaf:${L.h.key} with ${L.other} from ${L.A}${L.flat ? ' open before' : ''}`)).sort();
     v.dispose?.(); c.remove(); l.remove();
-    w.R.dispose();
-    return { path, view, clash: Object.entries(clash).map(([k, s]) => `clash  ${k} pass through each other in step${s.length > 1 ? 's' : ''} ${s[0]}${s.length > 1 ? `-${s.at(-1)}` : ''}`), snap };
+    w.canvas.remove(); w.R.dispose();
+    return { path, view, dots, clash: Object.entries(clash).map(([k, s]) => `clash  ${k} pass through each other in step${s.length > 1 ? 's' : ''} ${s[0]}${s.length > 1 ? `-${s.at(-1)}` : ''}`), snap };
   }, g).catch(e => ({ error: e.message.split('\n')[0] }));
   await page.close();
-  if (r.error) { console.log(`${id}: viewer error: ${r.error}`); problems++; continue; }
+  if (r.error) { console.log(`${id}: viewer error: ${r.error}`); problems++; return; }
   const lines = [...r.clash, ...r.path, ...r.view];
   if (compare) {
     const file = path.join(snapDir(compare), `${id}.txt`);
@@ -159,10 +180,13 @@ for (const [id, raw] of guides) {
     }
   }
   if (save) await writeFile(path.join(snapDir(save), `${id}.txt`), r.snap.join('\n') + '\n');
+  if (save) await writeFile(path.join(snapDir(save), `${id}.dots`), r.dots.join('\n') + '\n');
   problems += r.clash.length + r.path.length + r.view.length;
-  console.log(`${id} ${(raw.product || '').slice(0, 40)}${lines.length ? '' : ': ok'}`);
-  lines.forEach(l => console.log(`  ${l}`));
-}
+  console.log([`${id} ${(raw.product || '').slice(0, 40)}${lines.length ? '' : ': ok'}`, ...lines.map(l => `  ${l}`)].join('\n'));
+};
+// four guides at a time, the big ones first
+const queue = guides.sort((a, b) => b[1].steps.length * b[1].panels.length - a[1].steps.length * a[1].panels.length);
+await Promise.all([0, 1, 2, 3].map(async () => { while (queue.length) await check(queue.shift()); }));
 await browser.close();
-console.log(`\n${guides.length} guides, ${problems} problem${problems === 1 ? '' : 's'}${compare ? `, ${moved} piece${moved === 1 ? '' : 's'} moved since "${compare}"` : ''}`);
+console.log(`\n${total} guides, ${problems} problem${problems === 1 ? '' : 's'}${compare ? `, ${moved} piece${moved === 1 ? '' : 's'} moved since "${compare}"` : ''}`);
 process.exit(problems ? 1 : 0);
