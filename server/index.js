@@ -20,6 +20,7 @@ import { finishKind } from '../web/src/finishes.js';
 import { supabaseConfigured } from './supabase.js';
 import { checkGuideStorage, getGuideRecord, saveProcessedGuide, listGuideRows, deleteProcessedGuide } from './guide-store.js';
 import { canViewGuide, ownsGuide as owns, teamLook as team, guideForResponse, asyncRoute, withAccountLock } from './guide-access.js';
+import { createLibraryCards } from './library-cards.js';
 import { ratingOf, saveRating, ratingSummaries, allRatingSummaries, ratingComments, deleteRatings } from './rating-store.js';
 import { takeAsk, giveBackAsk, offTopicCount, noteOffTopic, deleteAsksOfGuide } from './db.js';
 import { noteAdminView } from './db.js';
@@ -427,6 +428,7 @@ function cardFromGuide(id, g, extra = {}) {
     steps: g.steps?.length || 0, minutes: Number(g.time_minutes) || null, people: Number(g.people) || null,
     boards: count(true), fittings: count(false), tools: g.tools || [], ...extra };
 }
+const libraryCards = createLibraryCards({ listGuideRows, getGuideRecord, makeCard: cardFromGuide });
 async function card(id, file, extra = {}) {
   const { mtimeMs } = await stat(file);
   let c = cards.get(id);
@@ -443,14 +445,12 @@ async function card(id, file, extra = {}) {
 }
 const coverUrl = async id => { try { return `/api/library/${id}/cover.jpg?v=${Math.round((await stat(path.join(COVERS, `${id}.jpg`))).mtimeMs)}`; } catch { return null; } };
 app.get('/api/library', asyncRoute(async (_req, res) => {
-  const out = [];
   const manifest = JSON.parse(await readFile(path.join(LIB, 'manuals.json'), 'utf8'));
-  for (const entry of manifest) {
-    const r = await getGuideRecord(entry.id);
-    if (!r || r.public !== 1) continue;
-    out.push(cardFromGuide(r.id, r.payload, { title: r.title || entry.title || null,
-      article: r.article ?? entry.article ?? null, cover: await coverUrl(r.id) }));
-  }
+  // count and average per card, read alongside the guides; the list still shows when ratings cannot be read
+  const ratings = ratingSummaries([...manifest.map(e => e.id), EXAMPLE_ID])
+    .catch(e => { console.warn('library ratings:', e.message); return null; });
+  const out = await Promise.all((await libraryCards(manifest)).map(async ({ row, entry, card }) => ({ ...card,
+    title: row.title || entry.title || null, article: row.article ?? entry.article ?? null, cover: await coverUrl(row.id) })));
   out.forEach(c => (c.title ||= c.product));
   out.sort((a, b) => a.title.localeCompare(b.title));
   try {
@@ -458,11 +458,8 @@ app.get('/api/library', asyncRoute(async (_req, res) => {
       cover: existsSync(path.join(EXAMPLE, 'bookcase-cover.jpg')) ? '/examples/bookcase-cover.jpg' : null });
     out.unshift({ ...ex, title: ex.product.replace(/\s*\(example\)\s*$/i, '') });
   } catch { /* no example */ }
-  // count and average per card; the list still shows when ratings cannot be read
-  try {
-    const sums = await ratingSummaries(out.map(c => c.id));
-    for (const c of out) c.rating = sums.get(c.id) ?? null;
-  } catch (e) { console.warn('library ratings:', e.message); }
+  const sums = await ratings;
+  if (sums) for (const c of out) c.rating = sums.get(c.id) ?? null;
   res.set('Cache-Control', 'no-cache').json(out);
 }));
 app.get('/api/library/:id/cover.jpg', viewable, (req, res) => {
