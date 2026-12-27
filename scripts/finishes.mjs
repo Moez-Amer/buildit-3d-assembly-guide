@@ -9,7 +9,7 @@ import 'dotenv/config';
 import { normalizeGuide } from '../web/src/guide.js';
 import { finishKind } from '../web/src/finishes.js';
 import { getGuideRecord, updateProcessedGuide } from '../server/guide-store.js';
-import { askModel } from '../server/ai.js';
+import { lookupModel } from '../server/ai.js';
 import { wanted, searchable } from '../server/product-page.js';
 import { lookupFinishes, fromPages, mergeFinishes, searchPrompt } from '../server/finish-lookup.js';
 
@@ -29,11 +29,11 @@ if (clear) { /* nothing to look up */ }
 else if (url) r = await fromPages(guide, [url], { article });
 else if (search) {
   if (!searchable(w)) { console.log('  Not searched: no article number, and no maker with a product name.'); process.exit(1); }
-  const ai = askModel();
+  const ai = lookupModel();
   if (!ai) { console.log('  No model is set up (.env).'); process.exit(1); }
   r = await lookupFinishes(guide, { article, search: async prompt => {
     let urls = [];
-    const reply = await ai.ask([{ role: 'user', content: prompt }], { search: 8, maxTokens: 600, signal: AbortSignal.timeout(45000), onFound: u => { urls = u; },
+    const reply = await ai.ask([{ role: 'user', content: prompt }], { search: 8, signal: AbortSignal.timeout(45000), onFound: u => { urls = u; },
       onUsage: u => console.log(`  search: ${u.model}, ${u.input} in, ${u.output} out → ${u.usd == null ? 'no price' : '$' + u.usd.toFixed(4)}`) });
     return { reply, urls };
   } });

@@ -165,3 +165,9 @@ export function askModel(env = process.env) {
   if (env.ANTHROPIC_API_KEY) return anthropic({ model: env.CLAUDE_ASK_MODEL || 'claude-haiku-5-5', maxTokens: 1500 });
   return env.SCAN_BASE_URL && env.SCAN_API_KEY ? openaiCompatible({ baseUrl: env.SCAN_BASE_URL, apiKey: env.SCAN_API_KEY, model: env.SCAN_ASK_MODEL || env.SCAN_MODEL, maxTokens: 2000, reasoning: env.SCAN_ASK_REASONING }) : null;
 }
+/* The same small model for looking up colours. Its reply limit is the model's own: it thinks before it answers, and with
+   600 tokens it had used them up before it wrote an address (none of 19 look-ups on 27 Dec 2026 found a colour). */
+export function lookupModel(env = process.env) {
+  if (env.ANTHROPIC_API_KEY) return anthropic({ model: env.CLAUDE_ASK_MODEL || 'claude-haiku-5-5', maxTokens: 16000 });
+  return env.SCAN_BASE_URL && env.SCAN_API_KEY ? openaiCompatible({ baseUrl: env.SCAN_BASE_URL, apiKey: env.SCAN_API_KEY, model: env.SCAN_ASK_MODEL || env.SCAN_MODEL, reasoning: env.SCAN_ASK_REASONING }) : null;
+}

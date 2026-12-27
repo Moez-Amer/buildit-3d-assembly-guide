@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ANALYZE_PROMPT, ASK_PROMPT, REPAIR_PROMPT, COMPARE_INTRO, COMPARE_PROMPT } from './prompt.js';
 import { renderGuide } from './render.js';
-import { scanModel, askModel } from './ai.js';
+import { scanModel, askModel, lookupModel } from './ai.js';
 import { authRoutes, currentUser, requireUser, sameSiteOnly, canScan, isAdmin, limiter, checkConfig, DEV } from './auth.js';
 import { db, deleteUser } from './db.js';
 import { normalizeGuide, isBoard, inBox } from '../web/src/guide.js';
@@ -80,7 +80,7 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 24 
 app.use('/api', express.json({ limit: '1mb' }), sameSiteOnly, currentUser, (_req, res, next) => { res.set('cache-control', 'no-store'); next(); });
 authRoutes(app);
 
-const ai = scanModel(), asker = askModel();
+const ai = scanModel(), asker = askModel(), finder = lookupModel();
 const MODEL = ai?.model;
 const needKey = res => res.status(503).json({ error: 'No AI API key yet. Add ANTHROPIC_API_KEY (or the SCAN_* settings) to the .env file and restart the server.' });
 
@@ -305,11 +305,11 @@ app.post('/api/analyze', requireUser, (req, res, next) => {
     if (!guide.finishes && readFinishes) guide = normalizeGuide({ ...guide, finishes: readFinishes });
     // the colours the product comes in, from its own web page. Never holds up or breaks a scan: at most 45 seconds, and
     // whatever goes wrong the guide is saved without them
-    if (FINISHES && asker && finishKind(guide)) {
+    if (FINISHES && finder && finishKind(guide)) {
       send({ type: 'progress', steps: guide.steps.length, phase: 'colours' });
       const limit = AbortSignal.any([stop.signal, AbortSignal.timeout(45000)]);
       try {
-        const search = async prompt => { let urls = []; const reply = await ask('colours', [{ role: 'user', content: prompt }], undefined, { by: asker, signal: limit, search: 8, maxTokens: 600, onFound: u => { urls = u; } }); return { reply, urls }; };
+        const search = async prompt => { let urls = []; const reply = await ask('colours', [{ role: 'user', content: prompt }], undefined, { by: finder, signal: limit, search: 8, onFound: u => { urls = u; } }); return { reply, urls }; };
         const r = await lookupFinishes(guide, { search, get: pageGetter({ signal: limit }) });
         r.tried.forEach(t => console.log(`colours: ${t.url}: ${t.why}`));
         if (r.finishes.length) guide = normalizeGuide({ ...guide, finishes: mergeFinishes(guide, r.finishes) });
