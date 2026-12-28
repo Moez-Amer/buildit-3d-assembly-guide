@@ -88,7 +88,7 @@ function layoutStage() {
   if (!viewer) return;
   const st = $('stage-card').getBoundingClientRect(); if (!st.height) return;
   const lg = $('hud2'), top = Math.max(16, lg.hidden ? 0 : lg.getBoundingClientRect().bottom - st.top) + 8;
-  const lows = [...$('stage-card').querySelectorAll('.tools, .zoom')];
+  const lows = [...$('stage-card').querySelectorAll('.tools, #z-fit')]; // the lowest zoom button: on phones they stand in a column at the edge
   if (!$('hint').hidden && $('hint').parentElement === $('stage-card')) lows.push($('hint'));
   const bottom = st.bottom - Math.min(...lows.map(e => e.getBoundingClientRect().top)) + 8;
   viewer.setInsets({ top, bottom });
