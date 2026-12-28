@@ -742,3 +742,44 @@ body[data-view="build"] header.top, body[data-view="build"] .foot { display: non
     }
   }
 }
+
+/* Adapt instruction content to the available panel width */
+.side {
+  container-type: inline-size;
+  container-name: instructions;
+}
+
+@container instructions (min-width: 700px) {
+  #step .instr,
+  #step .notes {
+    max-width: none;
+    width: 100%;
+  }
+
+  .ptiles {
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 16px;
+  }
+
+  .ptile {
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 16px;
+    padding: 12px;
+    background: var(--stock);
+    border-radius: 6px;
+  }
+
+  .ptile img,
+  .ptile .noimg {
+    width: 96px;
+    height: 96px;
+  }
+
+  .ptile:hover {
+    background: var(--stock-2);
+  }
+
+  .pn {
+    font-size: 16px;
+  }
+}
