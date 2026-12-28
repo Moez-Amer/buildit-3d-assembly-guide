@@ -255,14 +255,6 @@ body[data-view="build"] header.top, body[data-view="build"] .foot { display: non
   outline: 2px solid var(--ink);
   outline-offset: -2px;
 }
-
-/* Keep the existing mobile layout until touch resizing is enabled */
-@media (max-width: 959px) {
-  .split-divider {
-    display: none;
-  }
-}
-
 .stage-card { position: relative; background: var(--stock); border-radius: 6px; overflow: hidden; min-height: 0; box-shadow: var(--sticker) }
 .stage-card > .ruler { z-index: 2 }
 #stage { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; outline-offset: -4px }
@@ -781,5 +773,49 @@ body[data-view="build"] header.top, body[data-view="build"] .foot { display: non
 
   .pn {
     font-size: 16px;
+  }
+}
+
+/* Resizable mobile workspace */
+@media (max-width: 959px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows:
+      minmax(0, var(--viewer-height, 44fr))
+      20px
+      minmax(0, 56fr);
+    gap: 0;
+  }
+
+  .split-divider {
+    display: flex;
+    cursor: row-resize;
+    touch-action: none;
+  }
+
+  .split-handle {
+    width: 48px;
+    height: 4px;
+    border-radius: 4px;
+  }
+}
+
+/* Landscape mobile workspace */
+@media (max-height: 560px) and (max-width: 959px) {
+  .layout {
+    grid-template-columns:
+      minmax(0, var(--landscape-width, 1.2fr))
+      20px
+      minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+
+  .split-divider {
+    cursor: col-resize;
+  }
+
+  .split-handle {
+    width: 4px;
+    height: 48px;
   }
 }
