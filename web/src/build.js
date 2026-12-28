@@ -104,6 +104,82 @@ const reframe = () => { placeCoach(); layoutStage(); if (viewer && guide && !vie
 narrow.addEventListener?.('change', reframe);
 addEventListener('resize', () => { if (!$('view-build').hidden) reframe(); });
 
+/* ---------- Resizable workspace ---------- */
+
+const divider = $('split-divider');
+const workspace = divider.closest('.layout');
+const stageCard = $('stage-card');
+const sidePanel = $('side');
+
+const MIN_VIEWER_WIDTH = 440;
+const MIN_PANEL_WIDTH = 360;
+
+let splitRatio = 1.6 / 2.6;
+let activePointer = null;
+let dragOffset = 0;
+
+function updateSplitLayout() {
+  if (narrow.matches || $('view-build').hidden) return;
+
+  const availableWidth = stageCard.offsetWidth + sidePanel.offsetWidth;
+  if (!availableWidth) return;
+
+  const minRatio = MIN_VIEWER_WIDTH / availableWidth;
+  const maxRatio = 1 - MIN_PANEL_WIDTH / availableWidth;
+
+  const ratio = Math.max(minRatio, Math.min(maxRatio, splitRatio));
+
+  workspace.style.setProperty(
+    '--viewer-width',
+    `${ratio / (1 - ratio)}fr`
+  );
+
+  divider.setAttribute('aria-valuemin', Math.round(minRatio * 100));
+  divider.setAttribute('aria-valuemax', Math.round(maxRatio * 100));
+  divider.setAttribute('aria-valuenow', Math.round(ratio * 100));
+
+  reframe();
+}
+
+divider.addEventListener('pointerdown', e => {
+  if (narrow.matches || e.button !== 0 || activePointer !== null) return;
+
+  activePointer = e.pointerId;
+  dragOffset = e.clientX - divider.getBoundingClientRect().left;
+
+  divider.setPointerCapture(e.pointerId);
+  divider.classList.add('dragging');
+  divider.focus();
+  e.preventDefault();
+});
+
+divider.addEventListener('pointermove', e => {
+  if (e.pointerId !== activePointer || narrow.matches) return;
+
+  const availableWidth = stageCard.offsetWidth + sidePanel.offsetWidth;
+  const left = stageCard.getBoundingClientRect().left;
+
+  if (!availableWidth) return;
+
+  const width = Math.max(
+    MIN_VIEWER_WIDTH,
+    Math.min(
+      availableWidth - MIN_PANEL_WIDTH,
+      e.clientX - left - dragOffset
+    )
+  );
+
+  splitRatio = width / availableWidth;
+  updateSplitLayout();
+});
+
+divider.addEventListener('lostpointercapture', () => {
+  activePointer = null;
+  divider.classList.remove('dragging');
+});
+
+new ResizeObserver(updateSplitLayout).observe(workspace);
+
 // "The 3D view may be wrong here": problems the automatic check found in this step (or in the whole guide, at step 0)
 function checkBox(step) {
   const list = issues.filter(i => (step === 0 ? i.step == null : i.step === step));
