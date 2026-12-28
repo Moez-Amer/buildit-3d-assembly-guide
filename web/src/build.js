@@ -111,65 +111,116 @@ const workspace = divider.closest('.layout');
 const stageCard = $('stage-card');
 const sidePanel = $('side');
 
-const MIN_VIEWER_WIDTH = 440;
-const MIN_PANEL_WIDTH = 360;
+const landscape = matchMedia(
+  '(max-height: 560px) and (max-width: 959px)'
+);
 
-let splitRatio = 1.6 / 2.6;
+const splitRatios = {
+  desktop: 1.6 / 2.6,
+  portrait: 0.44,
+  landscape: 1.2 / 2.2
+};
+
 let activePointer = null;
 let dragOffset = 0;
 
+function getLayoutMode() {
+  if (landscape.matches) return 'landscape';
+  if (narrow.matches) return 'portrait';
+  return 'desktop';
+}
+
+function getSplitConfig() {
+  const mode = getLayoutMode();
+  const vertical = mode === 'portrait';
+
+  const available = vertical
+    ? stageCard.offsetHeight + sidePanel.offsetHeight
+    : stageCard.offsetWidth + sidePanel.offsetWidth;
+
+  const minViewer = vertical ? 200 : mode === 'landscape' ? 240 : 440;
+  const minPanel = vertical ? 180 : mode === 'landscape' ? 240 : 360;
+
+  const min = Math.min(minViewer / available, 0.5);
+  const max = Math.max(1 - minPanel / available, 0.5);
+
+  return { mode, vertical, available, min, max };
+}
+
 function updateSplitLayout() {
-  if (narrow.matches || $('view-build').hidden) return;
+  if ($('view-build').hidden) return;
 
-  const availableWidth = stageCard.offsetWidth + sidePanel.offsetWidth;
-  if (!availableWidth) return;
+  const { mode, vertical, available, min, max } = getSplitConfig();
 
-  const minRatio = MIN_VIEWER_WIDTH / availableWidth;
-  const maxRatio = 1 - MIN_PANEL_WIDTH / availableWidth;
+  if (!available) return;
 
-  const ratio = Math.max(minRatio, Math.min(maxRatio, splitRatio));
-
-  workspace.style.setProperty(
-    '--viewer-width',
-    `${ratio / (1 - ratio)}fr`
+  const ratio = Math.max(
+    min,
+    Math.min(max, splitRatios[mode])
   );
 
-  divider.setAttribute('aria-valuemin', Math.round(minRatio * 100));
-  divider.setAttribute('aria-valuemax', Math.round(maxRatio * 100));
+  const property = {
+    desktop: '--viewer-width',
+    portrait: '--viewer-height',
+    landscape: '--landscape-width'
+  }[mode];
+
+  const factor = vertical ? 56 : 1;
+
+  workspace.style.setProperty(
+    property,
+    `${(ratio / (1 - ratio)) * factor}fr`
+  );
+
+  divider.setAttribute(
+    'aria-orientation',
+    vertical ? 'horizontal' : 'vertical'
+  );
+
+  divider.setAttribute('aria-valuemin', Math.round(min * 100));
+  divider.setAttribute('aria-valuemax', Math.round(max * 100));
   divider.setAttribute('aria-valuenow', Math.round(ratio * 100));
 
   reframe();
 }
 
 divider.addEventListener('pointerdown', e => {
-  if (narrow.matches || e.button !== 0 || activePointer !== null) return;
+  if (e.button !== 0 || activePointer !== null) return;
+
+  const { vertical } = getSplitConfig();
+  const rect = divider.getBoundingClientRect();
 
   activePointer = e.pointerId;
-  dragOffset = e.clientX - divider.getBoundingClientRect().left;
+
+  dragOffset = vertical
+    ? e.clientY - rect.top
+    : e.clientX - rect.left;
 
   divider.setPointerCapture(e.pointerId);
   divider.classList.add('dragging');
-  divider.focus();
+  divider.focus({ preventScroll: true });
+
   e.preventDefault();
 });
 
 divider.addEventListener('pointermove', e => {
-  if (e.pointerId !== activePointer || narrow.matches) return;
+  if (e.pointerId !== activePointer) return;
 
-  const availableWidth = stageCard.offsetWidth + sidePanel.offsetWidth;
-  const left = stageCard.getBoundingClientRect().left;
+  const { mode, vertical, available, min, max } = getSplitConfig();
 
-  if (!availableWidth) return;
+  if (!available) return;
 
-  const width = Math.max(
-    MIN_VIEWER_WIDTH,
-    Math.min(
-      availableWidth - MIN_PANEL_WIDTH,
-      e.clientX - left - dragOffset
-    )
+  const rect = stageCard.getBoundingClientRect();
+
+  const position = vertical
+    ? e.clientY - rect.top - dragOffset
+    : e.clientX - rect.left - dragOffset;
+
+  splitRatios[mode] = Math.max(
+    min,
+    Math.min(max, position / available)
   );
 
-  splitRatio = width / availableWidth;
   updateSplitLayout();
 });
 
@@ -177,6 +228,9 @@ divider.addEventListener('lostpointercapture', () => {
   activePointer = null;
   divider.classList.remove('dragging');
 });
+
+narrow.addEventListener('change', updateSplitLayout);
+landscape.addEventListener('change', updateSplitLayout);
 
 new ResizeObserver(updateSplitLayout).observe(workspace);
 
