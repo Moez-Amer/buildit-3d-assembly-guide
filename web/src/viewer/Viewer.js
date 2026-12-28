@@ -51,6 +51,7 @@ export class Viewer {
     this.cur = 0; this.sub = 0; this.detail = true; this.showLabels = true; this.objs = []; this.byKey = {}; this.t0 = 0;
     this.animationPaused = false;
     this.pausedAt = 0;
+    this.animationSpeed = 1;
     this.onPick = null; this.flash = null; this.tween = null;
 
     const R = this.R = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -1400,12 +1401,12 @@ export class Viewer {
   /* ---------- per-frame ---------- */
   frame(now) {
     if (!this.guide) return;
-    const pl = this.pl, cycle = DUR + pl.span + 2.2;
+    const pl = this.pl, cycle = DUR + pl.span + 2.2 * this.animationSpeed;
     const el = this.RM || this.finished
       ? Infinity
       : this.animationPaused
         ? this.pausedAt
-        : ((now - this.t0) / 1000) % cycle;
+        : ((now - this.t0) * this.animationSpeed / 1000) % cycle;
     this.applyState(this.cur, el);
     const pulse = 0.5 + 0.5 * Math.sin(now / 260), acc = new THREE.Color(this.colors.accent);
     const fresh = this.finished ? new Set() : new Set([...(pl.turned ? [] : pl.moving), ...pl.added, ...pl.turning]); // a piece only turned over is not new
@@ -1445,16 +1446,56 @@ export class Viewer {
     this.pausedAt = 0;
     this.goCam(false);
   }
+  stepAnimation(delta) {
+    if (this.RM || this.finished || this.cur === 0) return;
 
-  toggleAnimationPause() {
+    const end = DUR + this.pl.span;
+
+    if (!this.animationPaused) {
+      this.toggleAnimationPause();
+    }
+
+    const position = Math.min(this.pausedAt, end);
+
+    this.pausedAt = Math.max(
+      0,
+      Math.min(position + delta, end)
+    );
+  }
+  
+  setAnimationSpeed(speed) {
+    if (!Number.isFinite(speed) || speed <= 0) return;
+
     const now = performance.now();
-    const cycle = DUR + this.pl.span + 2.2;
+    const end = DUR + this.pl.span;
+    const cycle = end + 2.2 * this.animationSpeed;
+
+    let position = this.animationPaused
+      ? this.pausedAt
+      : ((now - this.t0) * this.animationSpeed / 1000) % cycle;
+
+    if (position > end) {
+      position = end + (position - end) * speed / this.animationSpeed;
+    }
 
     if (this.animationPaused) {
-      this.t0 = now - this.pausedAt * 1000;
+      this.pausedAt = position;
+    } else {
+      this.t0 = now - (position * 1000) / speed;
+    }
+
+    this.animationSpeed = speed;
+  }
+  
+  toggleAnimationPause() {
+    const now = performance.now();
+    const cycle = DUR + this.pl.span + 2.2 * this.animationSpeed;
+
+    if (this.animationPaused) {
+      this.t0 = now - (this.pausedAt * 1000) / this.animationSpeed;
       this.animationPaused = false;
     } else {
-      this.pausedAt = ((now - this.t0) / 1000) % cycle;
+      this.pausedAt = ((now - this.t0) * this.animationSpeed / 1000) % cycle;
       this.animationPaused = true;
     }
 

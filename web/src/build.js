@@ -325,6 +325,7 @@ function render() {
   else { viewer.setStep(cur, false, sub); viewer.ctrl.autoRotate = false; }
   updatePauseButton();
   $('b-pause').hidden = done || cur === 0 || RM; // with reduced motion there is no animation to pause
+  $('speed-control').hidden = done || cur === 0 || RM;
   $('ask').hidden = done;
   $('b-zoom').hidden = done || !viewer.hasDetail(); $('b-zoom').setAttribute('aria-pressed', 'true');
   $('b-sizes').hidden = !viewer.hasSizes();
@@ -501,6 +502,58 @@ $('b-pause').onclick = () => {
   updatePauseButton();
 };
 
+const speedButton = $('b-speed');
+const speedMenu = $('speed-menu');
+const speedControl = $('speed-control');
+
+function closeSpeedMenu() {
+  speedMenu.hidden = true;
+  speedButton.setAttribute('aria-expanded', 'false');
+}
+
+speedButton.onclick = () => {
+  speedMenu.hidden = !speedMenu.hidden;
+  speedButton.setAttribute('aria-expanded', String(!speedMenu.hidden));
+};
+
+document.addEventListener('click', e => {
+  if (!speedControl.contains(e.target)) {
+    closeSpeedMenu();
+  }
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !speedMenu.hidden) {
+    closeSpeedMenu();
+    speedButton.focus();
+  }
+});
+
+const speedOptions = speedMenu.querySelectorAll('[data-speed]');
+
+function updateSpeedControl(speed) {
+  $('speed-value').textContent = `${speed}×`;
+  speedButton.setAttribute('aria-label', `Animation speed: ${speed}×`);
+
+  speedOptions.forEach(option => {
+    const active = Number(option.dataset.speed) === speed;
+    option.classList.toggle('active', active);
+    option.setAttribute('aria-pressed', String(active));
+  });
+}
+
+speedOptions.forEach(option => {
+  option.onclick = () => {
+    const speed = Number(option.dataset.speed);
+    viewer.setAnimationSpeed(speed);
+    updateSpeedControl(speed);
+    closeSpeedMenu();
+    speedButton.focus();
+  };
+});
+
+updateSpeedControl(1);
+
 $('b-replay').onclick = () => {
   viewer.replay();
   updatePauseButton();
@@ -517,7 +570,7 @@ const COACH = TOUCH
 const HELP = TOUCH
   ? [['Read aloud', 'Hear each step when it opens'], ['Drag', 'Turn the view'], ['Pinch', 'Zoom in or out'], ['Two-finger drag', 'Move the view'], ['Double-tap', 'Turn around that point'], ['Tap a part', 'See its letter and name']]
   : [['<kbd>V</kbd>', 'Read each step aloud, on or off'], ['<kbd>S</kbd>', 'Say it again, or stop'], ['Drag', 'Turn the view'], ['Scroll or pinch', 'Zoom toward the pointer'], ['Right-drag, <kbd>Shift</kbd>-drag', 'Move the view'], ['Double-click', 'Turn around that point'],
-     ['<kbd>+</kbd><kbd>−</kbd>', 'Zoom in or out'], ['<kbd>0</kbd>', "Back to the step's view"], ['<kbd>R</kbd>', 'Replay the step'], ['<kbd>P</kbd>', 'Pause or resume the animation'], ['<kbd>L</kbd>', 'Labels on or off'], ['<kbd>M</kbd>', 'Sizes from the manual on or off'], ['<kbd>←</kbd><kbd>→</kbd>', 'Previous or next step']];
+     ['<kbd>+</kbd><kbd>−</kbd>', 'Zoom in or out'], ['<kbd>0</kbd>', "Back to the step's view"], ['<kbd>R</kbd>', 'Replay the step'], ['<kbd>P</kbd>', 'Pause or resume the animation'], ['<kbd>,</kbd><kbd>.</kbd>', 'Step backward or forward by 0.05 seconds'], ['<kbd>L</kbd>', 'Labels on or off'], ['<kbd>M</kbd>', 'Sizes from the manual on or off'], ['<kbd>←</kbd><kbd>→</kbd>', 'Previous or next step']];
 $('coach-list').innerHTML = COACH.map(t => `<li>${t}</li>`).join('');
 $('help-list').innerHTML = HELP.map(([k, v]) => `<li><span>${k}</span><span>${v}</span></li>`).join('');
 function showCoach() { $('hint').hidden = store.get('bi-coach') === '1'; }
@@ -536,6 +589,10 @@ addEventListener('keydown', e => {
   else if (k === '0') $('z-fit').click();
   else if (k === 'r' || k === 'R') {
     viewer.replay();
+    updatePauseButton();
+  }
+  else if ((k === ',' || k === '.') && !done && cur > 0 && !RM) {
+    viewer.stepAnimation(k === ',' ? -0.05 : 0.05);
     updatePauseButton();
   }
   else if ((k === 'p' || k === 'P') && !done && cur > 0 && !RM) {
