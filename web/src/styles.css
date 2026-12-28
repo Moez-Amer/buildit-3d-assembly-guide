@@ -741,39 +741,40 @@ body[data-view="build"] header.top, body[data-view="build"] .foot { display: non
   container-name: instructions;
 }
 
-@container instructions (min-width: 700px) {
-  #step .instr,
-  #step .notes {
-    max-width: none;
-    width: 100%;
-  }
+/* Consistent part cards across workspace sizes */
+.side .ptiles {
+  grid-template-columns:
+    repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+}
 
-  .ptiles {
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-    gap: 16px;
-  }
+.side .ptile {
+  grid-template-columns:
+    clamp(64px, 13cqw, 96px) minmax(0, 1fr);
+  gap: 12px;
+  padding: 10px;
+  background: var(--stock);
+  border-radius: 6px;
+}
 
-  .ptile {
-    grid-template-columns: 96px minmax(0, 1fr);
-    gap: 16px;
-    padding: 12px;
-    background: var(--stock);
-    border-radius: 6px;
-  }
+.side .ptile img,
+.side .ptile .noimg {
+  width: clamp(64px, 13cqw, 96px);
+  height: clamp(64px, 13cqw, 96px);
+}
 
-  .ptile img,
-  .ptile .noimg {
-    width: 96px;
-    height: 96px;
-  }
+.side .ptile:hover {
+  background: var(--stock-2);
+}
 
-  .ptile:hover {
-    background: var(--stock-2);
-  }
+.side .pn {
+  font-size: clamp(14px, 2.2cqw, 16px);
+}
 
-  .pn {
-    font-size: 16px;
-  }
+#step .instr,
+#step .notes {
+  max-width: none;
+  width: 100%;
 }
 
 /* Resizable mobile workspace */
