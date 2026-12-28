@@ -148,8 +148,8 @@ function getSplitConfig() {
 }
 
 function updateSplitLayout() {
-  if ($('view-build').hidden) return;
-
+  if ($('view-build').hidden || focusMode) return;
+  
   const { mode, vertical, available, min, max } = getSplitConfig();
 
   if (!available) return;
@@ -233,6 +233,59 @@ narrow.addEventListener('change', updateSplitLayout);
 landscape.addEventListener('change', updateSplitLayout);
 
 new ResizeObserver(updateSplitLayout).observe(workspace);
+
+/* ---------- Focus mode ---------- */
+
+const focusButton = $('b-focus');
+let focusMode = false;
+
+function setFocusMode(enabled) {
+  focusMode = enabled;
+
+  workspace.classList.toggle('focus-mode', enabled);
+
+  focusButton.setAttribute('aria-pressed', String(enabled));
+  focusButton.title = enabled
+    ? 'Exit focus mode (Esc)'
+    : 'Enter focus mode';
+
+  focusButton.querySelector('span').textContent = enabled
+    ? 'Exit focus'
+    : 'Focus mode';
+
+  $('side-body').scrollTop = 0;
+
+  if (enabled) {
+    reframe();
+  } else {
+    updateSplitLayout();
+  }
+}
+
+focusButton.addEventListener('click', () => {
+  setFocusMode(!focusMode);
+});
+
+document.addEventListener('keydown', e => {
+  if (
+    e.key === 'Escape' &&
+    focusMode &&
+    !$('view-build').hidden &&
+    $('pd').hidden &&
+    $('ov').hidden &&
+    $('speed-menu').hidden &&
+    !$('help').matches(':popover-open')
+  ) {
+    setFocusMode(false);
+    focusButton.focus();
+  }
+});
+
+new ResizeObserver(() => {
+  if (focusMode && !$('view-build').hidden) {
+    reframe();
+  }
+}).observe(stageCard);
 
 // "The 3D view may be wrong here": problems the automatic check found in this step (or in the whole guide, at step 0)
 function checkBox(step) {
@@ -433,6 +486,13 @@ function render() {
 
   // tabs
   const tab = done ? 'done' : cur === 0 ? 'parts' : 'build';
+  
+  // Focus mode is only available during assembly
+  focusButton.hidden = tab !== 'build';
+
+  if (tab !== 'build' && focusMode) {
+    setFocusMode(false);
+  }
   document.querySelectorAll('#tabs [data-tab]').forEach(b => (b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
   $('nav-n').textContent = cur > 0 && !done ? `${cur}/${N}` : '';
   // the stage: big step number, "new" legend
