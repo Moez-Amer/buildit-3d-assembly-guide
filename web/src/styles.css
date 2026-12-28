@@ -691,3 +691,54 @@ body[data-view="build"] header.top, body[data-view="build"] .foot { display: non
   #b-speed { min-width: 40px; padding: 0 6px }
   #b-speed svg { display: none }
 }
+
+/* Adapt viewer controls to the available stage width */
+.stage-card {
+  container-type: inline-size;
+  container-name: viewer;
+}
+
+@media (min-width: 960px) {
+  @container viewer (max-width: 880px) {
+    .tools {
+      display: grid;
+      grid-template-columns: repeat(3, max-content);
+      gap: 6px;
+      max-width: none;
+    }
+
+    .tools .ibtn {
+      padding: 0 8px;
+    }
+
+    .zoom {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+
+    .zoom .ibtn.sq {
+      width: 100%;
+    }
+
+    .zoom #z-fit {
+      grid-column: 1 / -1;
+    }
+  }
+
+  @container viewer (max-width: 520px) {
+    .tools .ibtn:not(#b-speed) span,
+    .zoom #z-fit span {
+      display: none;
+    }
+
+    .tools .ibtn:not(#b-speed) {
+      width: 44px;
+      padding: 0;
+    }
+
+    .zoom #z-fit {
+      padding: 0;
+    }
+  }
+}
