@@ -115,11 +115,21 @@ const landscape = matchMedia(
   '(max-height: 560px) and (max-width: 959px)'
 );
 
-const splitRatios = {
+const defaultSplitRatios = {
   desktop: 1.6 / 2.6,
   portrait: 0.44,
   landscape: 1.2 / 2.2
 };
+
+const splitRatios = { ...defaultSplitRatios };
+
+for (const mode of Object.keys(defaultSplitRatios)) {
+  const saved = Number(store.get(`bi-split-${mode}`));
+
+  if (Number.isFinite(saved) && saved > 0 && saved < 1) {
+    splitRatios[mode] = saved;
+  }
+}
 
 let activePointer = null;
 let dragOffset = 0;
@@ -225,6 +235,10 @@ divider.addEventListener('pointermove', e => {
 });
 
 divider.addEventListener('lostpointercapture', () => {
+  const mode = getLayoutMode();
+
+  store.set(`bi-split-${mode}`, String(splitRatios[mode]));
+
   activePointer = null;
   divider.classList.remove('dragging');
 });
