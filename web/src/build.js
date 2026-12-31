@@ -243,6 +243,15 @@ divider.addEventListener('lostpointercapture', () => {
   divider.classList.remove('dragging');
 });
 
+divider.addEventListener('dblclick', () => {
+  const mode = getLayoutMode();
+
+  splitRatios[mode] = defaultSplitRatios[mode];
+  store.set(`bi-split-${mode}`, String(splitRatios[mode]));
+
+  updateSplitLayout();
+});
+
 narrow.addEventListener('change', updateSplitLayout);
 landscape.addEventListener('change', updateSplitLayout);
 
