@@ -104,6 +104,212 @@ const reframe = () => { placeCoach(); layoutStage(); if (viewer && guide && !vie
 narrow.addEventListener?.('change', reframe);
 addEventListener('resize', () => { if (!$('view-build').hidden) reframe(); });
 
+/* ---------- Resizable workspace ---------- */
+
+const divider = $('split-divider');
+const workspace = divider.closest('.layout');
+const stageCard = $('stage-card');
+const sidePanel = $('side');
+
+const landscape = matchMedia(
+  '(max-height: 560px) and (max-width: 959px)'
+);
+
+const defaultSplitRatios = {
+  desktop: 1.6 / 2.6,
+  portrait: 0.44,
+  landscape: 1.2 / 2.2
+};
+
+const splitRatios = { ...defaultSplitRatios };
+
+for (const mode of Object.keys(defaultSplitRatios)) {
+  const saved = Number(store.get(`bi-split-${mode}`));
+
+  if (Number.isFinite(saved) && saved > 0 && saved < 1) {
+    splitRatios[mode] = saved;
+  }
+}
+
+let activePointer = null;
+let dragOffset = 0;
+
+function getLayoutMode() {
+  if (landscape.matches) return 'landscape';
+  if (narrow.matches) return 'portrait';
+  return 'desktop';
+}
+
+function getSplitConfig() {
+  const mode = getLayoutMode();
+  const vertical = mode === 'portrait';
+
+  const available = vertical
+    ? stageCard.offsetHeight + sidePanel.offsetHeight
+    : stageCard.offsetWidth + sidePanel.offsetWidth;
+
+  const minViewer = vertical ? 200 : mode === 'landscape' ? 240 : 440;
+  const minPanel = vertical ? 180 : mode === 'landscape' ? 240 : 360;
+
+  const min = Math.min(minViewer / available, 0.5);
+  const max = Math.max(1 - minPanel / available, 0.5);
+
+  return { mode, vertical, available, min, max };
+}
+
+function updateSplitLayout() {
+  if ($('view-build').hidden || focusMode) return;
+  
+  const { mode, vertical, available, min, max } = getSplitConfig();
+
+  if (!available) return;
+
+  const ratio = Math.max(
+    min,
+    Math.min(max, splitRatios[mode])
+  );
+
+  const property = {
+    desktop: '--viewer-width',
+    portrait: '--viewer-height',
+    landscape: '--landscape-width'
+  }[mode];
+
+  const factor = vertical ? 56 : 1;
+
+  workspace.style.setProperty(
+    property,
+    `${(ratio / (1 - ratio)) * factor}fr`
+  );
+
+  divider.setAttribute(
+    'aria-orientation',
+    vertical ? 'horizontal' : 'vertical'
+  );
+
+  divider.setAttribute('aria-valuemin', Math.round(min * 100));
+  divider.setAttribute('aria-valuemax', Math.round(max * 100));
+  divider.setAttribute('aria-valuenow', Math.round(ratio * 100));
+
+  reframe();
+}
+
+divider.addEventListener('pointerdown', e => {
+  if (e.button !== 0 || activePointer !== null) return;
+
+  const { vertical } = getSplitConfig();
+  const rect = divider.getBoundingClientRect();
+
+  activePointer = e.pointerId;
+
+  dragOffset = vertical
+    ? e.clientY - rect.top
+    : e.clientX - rect.left;
+
+  divider.setPointerCapture(e.pointerId);
+  divider.classList.add('dragging');
+  divider.focus({ preventScroll: true });
+
+  e.preventDefault();
+});
+
+divider.addEventListener('pointermove', e => {
+  if (e.pointerId !== activePointer) return;
+
+  const { mode, vertical, available, min, max } = getSplitConfig();
+
+  if (!available) return;
+
+  const rect = stageCard.getBoundingClientRect();
+
+  const position = vertical
+    ? e.clientY - rect.top - dragOffset
+    : e.clientX - rect.left - dragOffset;
+
+  splitRatios[mode] = Math.max(
+    min,
+    Math.min(max, position / available)
+  );
+
+  updateSplitLayout();
+});
+
+divider.addEventListener('lostpointercapture', () => {
+  const mode = getLayoutMode();
+
+  store.set(`bi-split-${mode}`, String(splitRatios[mode]));
+
+  activePointer = null;
+  divider.classList.remove('dragging');
+});
+
+divider.addEventListener('dblclick', () => {
+  const mode = getLayoutMode();
+
+  splitRatios[mode] = defaultSplitRatios[mode];
+  store.set(`bi-split-${mode}`, String(splitRatios[mode]));
+
+  updateSplitLayout();
+});
+
+narrow.addEventListener('change', updateSplitLayout);
+landscape.addEventListener('change', updateSplitLayout);
+
+new ResizeObserver(updateSplitLayout).observe(workspace);
+
+/* ---------- Focus mode ---------- */
+
+const focusButton = $('b-focus');
+let focusMode = false;
+
+function setFocusMode(enabled) {
+  focusMode = enabled;
+
+  workspace.classList.toggle('focus-mode', enabled);
+
+  focusButton.setAttribute('aria-pressed', String(enabled));
+  focusButton.title = enabled
+    ? 'Exit focus mode (Esc)'
+    : 'Enter focus mode';
+
+  focusButton.querySelector('span').textContent = enabled
+    ? 'Exit focus'
+    : 'Focus mode';
+
+  $('side-body').scrollTop = 0;
+
+  if (enabled) {
+    reframe();
+  } else {
+    updateSplitLayout();
+  }
+}
+
+focusButton.addEventListener('click', () => {
+  setFocusMode(!focusMode);
+});
+
+document.addEventListener('keydown', e => {
+  if (
+    e.key === 'Escape' &&
+    focusMode &&
+    !$('view-build').hidden &&
+    $('pd').hidden &&
+    $('ov').hidden &&
+    $('speed-menu').hidden &&
+    !$('help').matches(':popover-open')
+  ) {
+    setFocusMode(false);
+    focusButton.focus();
+  }
+});
+
+new ResizeObserver(() => {
+  if (focusMode && !$('view-build').hidden) {
+    reframe();
+  }
+}).observe(stageCard);
+
 // "The 3D view may be wrong here": problems the automatic check found in this step (or in the whole guide, at step 0)
 function checkBox(step) {
   const list = issues.filter(i => (step === 0 ? i.step == null : i.step === step));
@@ -303,6 +509,13 @@ function render() {
 
   // tabs
   const tab = done ? 'done' : cur === 0 ? 'parts' : 'build';
+  
+  // Focus mode is only available during assembly
+  focusButton.hidden = tab !== 'build';
+
+  if (tab !== 'build' && focusMode) {
+    setFocusMode(false);
+  }
   document.querySelectorAll('#tabs [data-tab]').forEach(b => (b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
   $('nav-n').textContent = cur > 0 && !done ? `${cur}/${N}` : '';
   // the stage: big step number, "new" legend

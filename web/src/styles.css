@@ -210,7 +210,51 @@ body[data-view="build"] header.top, body[data-view="build"] .foot { display: non
 .bb-acts .ibtn { background: transparent; border: 1.5px solid var(--ink) }
 .bb-acts .ibtn:hover { background: rgba(23, 21, 18, .07) }
 
-.layout { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(360px, 1fr); gap: 12px; padding: 0 12px 12px }
+/* Adjustable workspace layout */
+.layout {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns:
+    minmax(0, var(--viewer-width, 1.6fr))
+    12px
+    minmax(360px, 1fr);
+  gap: 0;
+  padding: 0 12px 12px;
+}
+
+/* Draggable divider */
+.split-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  position: relative;
+  z-index: 2;
+}
+
+.split-handle {
+  width: 4px;
+  height: 48px;
+  border-radius: 4px;
+  background: var(--kraft-ink);
+  opacity: 0.35;
+  transition: opacity .15s, background-color .15s;
+}
+
+.split-divider:hover .split-handle,
+.split-divider:focus-visible .split-handle,
+.split-divider.dragging .split-handle {
+  opacity: 1;
+  background: var(--ink);
+}
+
+.split-divider:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
 .stage-card { position: relative; background: var(--stock); border-radius: 6px; overflow: hidden; min-height: 0; box-shadow: var(--sticker) }
 .stage-card > .ruler { z-index: 2 }
 #stage { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; outline-offset: -4px }
@@ -638,4 +682,250 @@ body[data-view="build"] header.top, body[data-view="build"] .foot { display: non
   .tools .ibtn:not(#b-speed), .zoom #z-fit { padding: 0; width: 40px }
   #b-speed { min-width: 40px; padding: 0 6px }
   #b-speed svg { display: none }
+}
+
+/* Adapt viewer controls to the available stage width */
+.stage-card {
+  container-type: inline-size;
+  container-name: viewer;
+}
+
+@media (min-width: 960px) {
+  @container viewer (max-width: 880px) {
+    .tools {
+      display: grid;
+      grid-template-columns: repeat(3, max-content);
+      gap: 6px;
+      max-width: none;
+    }
+
+    .tools .ibtn {
+      padding: 0 8px;
+    }
+
+    .zoom {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+
+    .zoom .ibtn.sq {
+      width: 100%;
+    }
+
+    .zoom #z-fit {
+      grid-column: 1 / -1;
+    }
+  }
+
+  @container viewer (max-width: 520px) {
+    .tools .ibtn:not(#b-speed) span,
+    .zoom #z-fit span {
+      display: none;
+    }
+
+    .tools .ibtn:not(#b-speed) {
+      width: 44px;
+      padding: 0;
+    }
+
+    .zoom #z-fit {
+      padding: 0;
+    }
+  }
+}
+
+/* Adapt instruction content to the available panel width */
+.side {
+  container-type: inline-size;
+  container-name: instructions;
+}
+
+/* Consistent part cards across workspace sizes */
+.side .ptiles {
+  grid-template-columns:
+    repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+}
+
+.side .ptile {
+  grid-template-columns:
+    clamp(64px, 13cqw, 96px) minmax(0, 1fr);
+  gap: 12px;
+  padding: 10px;
+  background: var(--stock);
+  border-radius: 6px;
+}
+
+.side .ptile img,
+.side .ptile .noimg {
+  width: clamp(64px, 13cqw, 96px);
+  height: clamp(64px, 13cqw, 96px);
+}
+
+.side .ptile:hover {
+  background: var(--stock-2);
+}
+
+.side .pn {
+  font-size: clamp(14px, 2.2cqw, 16px);
+}
+
+#step .instr,
+#step .notes {
+  max-width: none;
+  width: 100%;
+}
+
+/* Resizable mobile workspace */
+@media (max-width: 959px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows:
+      minmax(0, var(--viewer-height, 44fr))
+      20px
+      minmax(0, 56fr);
+    gap: 0;
+  }
+
+  .split-divider {
+    display: flex;
+    cursor: row-resize;
+    touch-action: none;
+  }
+
+  .split-handle {
+    width: 48px;
+    height: 4px;
+    border-radius: 4px;
+  }
+}
+
+/* Landscape mobile workspace */
+@media (max-height: 560px) and (max-width: 959px) {
+  .layout {
+    grid-template-columns:
+      minmax(0, var(--landscape-width, 1.2fr))
+      20px
+      minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+
+  .split-divider {
+    cursor: col-resize;
+  }
+
+  .split-handle {
+    width: 4px;
+    height: 48px;
+  }
+}
+
+/* ---------- Focus mode ---------- */
+
+.layout.focus-mode {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 12px;
+}
+
+/* Hide the resize handle */
+.layout.focus-mode .split-divider {
+  display: none;
+}
+
+/* Compact instruction and navigation bar */
+.layout.focus-mode .side {
+  flex-direction: row;
+  align-items: center;
+}
+
+.layout.focus-mode .side > .ruler {
+  display: none;
+}
+
+.layout.focus-mode .side-body {
+  flex: 1;
+  min-width: 0;
+  max-height: 25dvh;
+  padding: 14px 20px;
+  gap: 8px;
+  overflow-y: auto;
+}
+
+/* Keep essential step information */
+.layout.focus-mode #step {
+  gap: 8px;
+}
+
+.layout.focus-mode .step-title {
+  font-size: 20px;
+  line-height: 1.3;
+}
+
+/* Hide secondary instruction elements */
+.layout.focus-mode .progress,
+.layout.focus-mode .stephead,
+.layout.focus-mode .ptiles,
+.layout.focus-mode .tuse,
+.layout.focus-mode .ask {
+  display: none;
+}
+
+.layout.focus-mode .notes {
+  font-size: 16px;
+  gap: 4px;
+}
+
+/* Keep navigation accessible */
+.layout.focus-mode .nav {
+  flex: none;
+  border-top: 0;
+  padding: 12px 16px;
+}
+
+.layout.focus-mode .nav #next {
+  min-width: 180px;
+}
+
+.layout.focus-mode .side.cut .nav::before {
+  display: none;
+}
+
+/* Active focus mode button */
+.bb-acts #b-focus[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--label);
+  border-color: var(--ink);
+}
+
+/* Mobile focus mode */
+@media (max-width: 700px) {
+  .layout.focus-mode {
+    gap: 8px;
+  }
+
+  .layout.focus-mode .side {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .layout.focus-mode .side-body {
+    flex: none;
+    max-height: 22dvh;
+    padding: 10px 14px;
+  }
+
+  .layout.focus-mode .step-title {
+    font-size: 17px;
+  }
+
+  .layout.focus-mode .nav {
+    padding: 8px 10px;
+    border-top: 1px solid var(--line);
+  }
+
+  .layout.focus-mode .nav #next {
+    min-width: 0;
+  }
 }
